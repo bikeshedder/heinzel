@@ -2,6 +2,7 @@
 //!
 //! <https://www.home-assistant.io/integrations/#search/mqtt>
 
+pub mod binary_sensor;
 pub mod sensor;
 
 /// Implemented by every platform config struct.
