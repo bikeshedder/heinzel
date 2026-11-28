@@ -9,6 +9,7 @@ mod string_enum;
 
 pub mod common;
 pub mod component;
+pub mod discovery;
 
 pub use common::unit;
 pub use common::{
@@ -29,4 +30,5 @@ pub use component::{
     light, lock, notify, number, scene, select, sensor, siren, switch, tag, text, time, update,
     vacuum, valve, water_heater,
 };
+pub use discovery::{DeviceDiscovery, DiscoveryChildDevice, SharedOptions};
 pub use string_enum::UnknownValue;

@@ -21,7 +21,7 @@ pub struct Device {
     /// The child device the entity belongs to, a part of this device such as
     /// one outlet of a power strip. Requires the entity's `unique_id`. Not
     /// allowed for device triggers, tags and the device of a
-    /// `DeviceDiscovery`, which lists its child
+    /// [`DeviceDiscovery`](crate::DeviceDiscovery), which lists its child
     /// devices in `child_devices` instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "builder", builder(default))]

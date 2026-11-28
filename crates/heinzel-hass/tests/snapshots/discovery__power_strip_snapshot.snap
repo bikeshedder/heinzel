@@ -1,0 +1,56 @@
+---
+source: tests/discovery.rs
+expression: power_strip()
+---
+{
+  "child_devices": [
+    {
+      "components": {
+        "outlet_1": {
+          "platform": "switch",
+          "command_topic": "power_strip/outlet_1/set",
+          "name": "Switch",
+          "unique_id": "power_strip_outlet_1_switch"
+        }
+      },
+      "identifiers": [
+        "power_strip_outlet_1"
+      ],
+      "name": "Outlet 1"
+    },
+    {
+      "components": {
+        "outlet_2": {
+          "platform": "switch",
+          "command_topic": "power_strip/outlet_2/set",
+          "name": "Switch",
+          "unique_id": "power_strip_outlet_2_switch"
+        }
+      },
+      "identifiers": [
+        "power_strip_outlet_2"
+      ],
+      "name": "Outlet 2"
+    }
+  ],
+  "components": {
+    "power": {
+      "platform": "sensor",
+      "device_class": "power",
+      "name": "Power",
+      "state_topic": "power_strip/power",
+      "unique_id": "power_strip_power",
+      "unit_of_measurement": "W"
+    }
+  },
+  "device": {
+    "identifiers": [
+      "power_strip"
+    ],
+    "manufacturer": "Bla electronics",
+    "name": "Power strip"
+  },
+  "origin": {
+    "name": "bla2mqtt"
+  }
+}

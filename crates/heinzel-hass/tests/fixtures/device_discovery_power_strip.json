@@ -1,0 +1,46 @@
+{
+  "device": {
+    "identifiers": "power_strip",
+    "name": "Power strip",
+    "manufacturer": "Bla electronics"
+  },
+  "origin": {
+    "name": "bla2mqtt"
+  },
+  "child_devices": [
+    {
+      "identifiers": "power_strip_outlet_1",
+      "name": "Outlet 1",
+      "components": {
+        "outlet_1": {
+          "platform": "switch",
+          "name": "Switch",
+          "unique_id": "power_strip_outlet_1_switch",
+          "command_topic": "power_strip/outlet_1/set"
+        }
+      }
+    },
+    {
+      "identifiers": "power_strip_outlet_2",
+      "name": "Outlet 2",
+      "components": {
+        "outlet_2": {
+          "platform": "switch",
+          "name": "Switch",
+          "unique_id": "power_strip_outlet_2_switch",
+          "command_topic": "power_strip/outlet_2/set"
+        }
+      }
+    }
+  ],
+  "components": {
+    "power": {
+      "platform": "sensor",
+      "name": "Power",
+      "unique_id": "power_strip_power",
+      "state_topic": "power_strip/power",
+      "device_class": "power",
+      "unit_of_measurement": "W"
+    }
+  }
+}

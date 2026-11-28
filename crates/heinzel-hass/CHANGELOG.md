@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `Light` (default schema only), `LightSchema` and `OnCommandType`.
 - Add `Component`, the platform-tagged entry of device discovery, with
   `Removed` and (feature `json`) `Other` for unmodeled platforms.
+- Add `DeviceDiscovery` and `SharedOptions` for device-based discovery;
+  deserializing (feature `json`) applies shared options like Home Assistant.
+- Add discovery topic helpers (`discovery_topic`, `component_topic`,
+  `device_topic`, `is_valid_id`) and the status topic constants.
 - `Platform::SCHEMA` for platforms with several config schemas; `Component`
   picks the struct by platform and schema.
 - Add `Date`.
@@ -78,3 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `Tag` (tag scanner).
 - Add `Component::PLATFORMS`, the platforms the crate models.
 - The `Sensor` and `BinarySensor` builders reject `entity_category: config`, like Home Assistant.
+- Add child devices: `ChildDevice` and `Device.child_device` for entities,
+  `DeviceDiscovery.child_devices` with `DiscoveryChildDevice`. `components` is
+  optional when child devices are set. Builders check where child devices are
+  allowed; abbreviation expansion handles `cdev` and `cdevs`.
