@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   any element type (`common::one_or_many`).
 - Add `Time`.
 - Add `DateTime`.
+- Add `Scene`.
 - `Select.options` also reads a single string.
 - Add `TemperatureUnit` (`C`/`F`) for climate and water heater devices.
 - Add `Component::PLATFORMS`, the platforms the crate models.
