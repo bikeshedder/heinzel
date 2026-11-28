@@ -24,7 +24,7 @@ pub use common::{
     unit::Unit,
 };
 pub use component::{
-    Component, Platform, binary_sensor, button, cover, date, light, number, select, sensor, switch,
-    text, time,
+    Component, Platform, binary_sensor, button, cover, date, datetime, light, number, select,
+    sensor, switch, text, time,
 };
 pub use string_enum::UnknownValue;
