@@ -73,5 +73,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `Climate` and `HvacMode`; the builder checks the preset mode and target humidity topic pairs.
 - Add `JsonLight`, `JsonLightSchema` and `ColorMode`; `light` is now a directory module.
 - Add `TemplateLight` and `TemplateLightSchema`.
+- Add `InfraredEmitter` and `InfraredReceiver` with their schema tags.
 - Add `Component::PLATFORMS`, the platforms the crate models.
 - The `Sensor` and `BinarySensor` builders reject `entity_category: config`, like Home Assistant.

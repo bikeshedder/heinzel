@@ -19,6 +19,7 @@ pub mod event;
 pub mod fan;
 pub mod humidifier;
 pub mod image;
+pub mod infrared;
 pub mod lawn_mower;
 pub mod light;
 pub mod lock;
@@ -201,6 +202,8 @@ components! {
     Fan(fan::Fan),
     Humidifier(humidifier::Humidifier),
     Image(image::Image),
+    InfraredEmitter(infrared::InfraredEmitter),
+    InfraredReceiver(infrared::InfraredReceiver),
     JsonLight(light::JsonLight),
     LawnMower(lawn_mower::LawnMower),
     Light(light::Light),
