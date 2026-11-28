@@ -170,6 +170,16 @@ pub(crate) fn check_entity_device(
     Ok(())
 }
 
+/// Builder check for device triggers and tags, which do not support child
+/// devices.
+#[cfg(feature = "builder")]
+pub(crate) fn check_no_child_device(device: &Option<Option<Device>>) -> Result<(), String> {
+    if has_child_device(device) {
+        return Err("`child_device` is not supported here".into());
+    }
+    Ok(())
+}
+
 #[cfg(feature = "builder")]
 fn has_child_device(device: &Option<Option<Device>>) -> bool {
     matches!(
