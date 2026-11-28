@@ -1,5 +1,9 @@
 //! MQTT light, default schema: <https://www.home-assistant.io/integrations/light.mqtt/>
 
+mod json;
+
+pub use json::{JsonLight, JsonLightSchema};
+
 use crate::string_enum::string_enum;
 
 // @generated begin component light

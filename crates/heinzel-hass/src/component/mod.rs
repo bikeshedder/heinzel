@@ -201,6 +201,7 @@ components! {
     Fan(fan::Fan),
     Humidifier(humidifier::Humidifier),
     Image(image::Image),
+    JsonLight(light::JsonLight),
     LawnMower(lawn_mower::LawnMower),
     Light(light::Light),
     Lock(lock::Lock),
