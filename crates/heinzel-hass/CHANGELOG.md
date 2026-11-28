@@ -26,7 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `Origin`.
 - Add `MessageExpiryInterval` (seconds or a `TimePeriod`).
 - Replace the `Discovery` trait with `Platform`; `unique_id` is optional.
+- Sync `Sensor` with Home Assistant: `SensorDeviceClass` with all 62 device
+  classes, nullable `name` (`Nullable`), `availability` (was `availabilty`),
+  `origin`, `message_expiry_interval`, `visible_by_default`; legacy top-level
+  availability fields removed.
 - Remove the shared `DeviceClass`; each platform has its own device class enum.
 - Fields Home Assistant accepts as a single value or a list read both forms for
   any element type (`common::one_or_many`).
 - Add `TemperatureUnit` (`C`/`F`) for climate and water heater devices.
+- The `Sensor` and `BinarySensor` builders reject `entity_category: config`, like Home Assistant.

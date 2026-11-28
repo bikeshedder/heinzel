@@ -2,6 +2,8 @@
 //!
 //! <https://www.home-assistant.io/integrations/#search/mqtt>
 
+pub mod sensor;
+
 /// Implemented by every platform config struct.
 pub trait Platform {
     /// The platform name Home Assistant uses in discovery topics and in the

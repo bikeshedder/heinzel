@@ -158,6 +158,29 @@ impl ChildDeviceBuilder {
     }
 }
 
+/// Builder check for entities: a child device requires a `unique_id`.
+#[cfg(feature = "builder")]
+pub(crate) fn check_entity_device(
+    device: &Option<Option<Device>>,
+    unique_id: &Option<Option<String>>,
+) -> Result<(), String> {
+    if has_child_device(device) && !matches!(unique_id, Some(Some(_))) {
+        return Err("`unique_id` is required when the device has a `child_device`".into());
+    }
+    Ok(())
+}
+
+#[cfg(feature = "builder")]
+fn has_child_device(device: &Option<Option<Device>>) -> bool {
+    matches!(
+        device,
+        Some(Some(Device {
+            child_device: Some(_),
+            ..
+        }))
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -5,6 +5,7 @@ pub mod availability;
 pub mod device;
 pub mod entity_category;
 pub mod message_expiry_interval;
+pub mod nullable;
 pub(crate) mod one_or_many;
 pub mod origin;
 pub mod qos;

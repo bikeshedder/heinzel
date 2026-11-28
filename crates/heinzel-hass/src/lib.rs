@@ -16,11 +16,12 @@ pub use common::{
     device::{ChildDevice, Device},
     entity_category::EntityCategory,
     message_expiry_interval::{MessageExpiryInterval, TimePeriod},
+    nullable::Nullable,
     origin::Origin,
     qos::Qos,
     state_class::StateClass,
     temperature_unit::TemperatureUnit,
     unit::Unit,
 };
-pub use component::Platform;
+pub use component::{Platform, sensor};
 pub use string_enum::UnknownValue;
