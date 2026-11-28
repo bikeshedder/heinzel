@@ -43,8 +43,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `Text` and `TextMode`.
 - Add `Cover` and `CoverDeviceClass`.
 - Add `Light` (default schema only), `LightSchema` and `OnCommandType`.
+- Add `Component`, the platform-tagged entry of device discovery, with
+  `Removed` and (feature `json`) `Other` for unmodeled platforms.
+- `Platform::SCHEMA` for platforms with several config schemas; `Component`
+  picks the struct by platform and schema.
 - Fields Home Assistant accepts as a single value or a list read both forms for
   any element type (`common::one_or_many`).
 - `Select.options` also reads a single string.
 - Add `TemperatureUnit` (`C`/`F`) for climate and water heater devices.
+- Add `Component::PLATFORMS`, the platforms the crate models.
 - The `Sensor` and `BinarySensor` builders reject `entity_category: config`, like Home Assistant.
