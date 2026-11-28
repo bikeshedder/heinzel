@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `Lock`.
 - Add `Valve` and `ValveDeviceClass`.
 - Add `Siren` and `SirenTone`.
+- Add `LawnMower`.
 - Add `TemperatureUnit` (`C`/`F`) for climate and water heater devices.
 - Add `Component::PLATFORMS`, the platforms the crate models.
 - The `Sensor` and `BinarySensor` builders reject `entity_category: config`, like Home Assistant.
