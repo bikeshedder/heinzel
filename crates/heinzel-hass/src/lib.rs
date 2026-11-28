@@ -25,6 +25,7 @@ pub use common::{
 };
 pub use component::{
     Component, Platform, binary_sensor, button, camera, cover, date, datetime, device_tracker,
-    event, image, light, lock, notify, number, scene, select, sensor, switch, text, time, valve,
+    event, image, light, lock, notify, number, scene, select, sensor, siren, switch, text, time,
+    valve,
 };
 pub use string_enum::UnknownValue;
