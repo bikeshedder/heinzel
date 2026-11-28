@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `Event` and `EventDeviceClass`.
 - `Select.options` also reads a single string.
 - Add `Camera` and `CameraImageEncoding`.
+- Add `Image` and `ImageEncoding`; the builder checks the `image_topic`/`url_topic` rules.
 - Add `TemperatureUnit` (`C`/`F`) for climate and water heater devices.
 - Add `Component::PLATFORMS`, the platforms the crate models.
 - The `Sensor` and `BinarySensor` builders reject `entity_category: config`, like Home Assistant.
