@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+- MSRV is Rust 1.88.
+- Initial import of the discovery types from `nrg-hass`.
+- Move modules to `common` and `component`; re-export common types and platform
+  modules at the crate root.
+- `Qos` serializes as the integers `0`, `1`, `2` and deserializes only those.
+- String enums (`AvailabilityMode`, `EntityCategory`, …) are `#[non_exhaustive]`, deserialize, and keep
+  unknown values in an `Other(String)` variant.
+- Add `StateClass::MeasurementAngle`.
+- Replace `UnitOfMeasurement` with `Unit` and the `UnitOf*` classes from Home
+  Assistant. Adds all current units, fixes `ft³/min` and serializes the micro sign
+  as U+03BC.
+- Structs derive `Deserialize` and `PartialEq`; builders fail on missing required
+  fields.
+- `Device.identifiers` and `Device.connections` are plain `Vec`s; `identifiers`
+  also reads a single string. The `Device` builder requires an identifier
+  or connection.
+- Add `Origin`.
+- Add `MessageExpiryInterval` (seconds or a `TimePeriod`).
+- Replace the `Discovery` trait with `Platform`; `unique_id` is optional.
+- Remove the shared `DeviceClass`; each platform has its own device class enum.
+- Fields Home Assistant accepts as a single value or a list read both forms for
+  any element type (`common::one_or_many`).
+- Add `TemperatureUnit` (`C`/`F`) for climate and water heater devices.

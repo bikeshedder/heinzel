@@ -1,4 +1,26 @@
-pub mod config;
-pub mod discovery;
-pub mod models;
-pub mod state;
+//! Typed Home Assistant MQTT discovery payloads.
+//!
+//! Plain structs and enums with `serde` support that describe the JSON Home
+//! Assistant expects on its discovery topics. No MQTT client, no I/O.
+//!
+//! <https://www.home-assistant.io/integrations/mqtt/>
+
+mod string_enum;
+
+pub mod common;
+pub mod component;
+
+pub use common::unit;
+pub use common::{
+    availability::{Availability, AvailabilityMode},
+    device::{ChildDevice, Device},
+    entity_category::EntityCategory,
+    message_expiry_interval::{MessageExpiryInterval, TimePeriod},
+    origin::Origin,
+    qos::Qos,
+    state_class::StateClass,
+    temperature_unit::TemperatureUnit,
+    unit::Unit,
+};
+pub use component::Platform;
+pub use string_enum::UnknownValue;
