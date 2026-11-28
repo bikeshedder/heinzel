@@ -4,6 +4,7 @@
 
 pub mod binary_sensor;
 pub mod number;
+pub mod select;
 pub mod sensor;
 pub mod switch;
 
