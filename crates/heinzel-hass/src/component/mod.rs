@@ -3,6 +3,7 @@
 //! <https://www.home-assistant.io/integrations/#search/mqtt>
 
 pub mod binary_sensor;
+pub mod number;
 pub mod sensor;
 pub mod switch;
 

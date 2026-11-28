@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (29 values), `group` as a list, same common fields as `Sensor`.
 - Sync `Switch` with Home Assistant: `SwitchDeviceClass`, `command_topic`
   required, `state_topic` optional.
+- Sync `Number` with Home Assistant: `NumberDeviceClass` (58 values), open
+  `NumberMode`, `payload_reset`, `group`, alphabetical fields.
 - Remove the shared `DeviceClass`; each platform has its own device class enum.
 - Fields Home Assistant accepts as a single value or a list read both forms for
   any element type (`common::one_or_many`).
