@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `Button` and `ButtonDeviceClass`.
 - Add `Text` and `TextMode`.
 - Add `Cover` and `CoverDeviceClass`.
+- Add `Light` (default schema only), `LightSchema` and `OnCommandType`.
 - Fields Home Assistant accepts as a single value or a list read both forms for
   any element type (`common::one_or_many`).
 - `Select.options` also reads a single string.
