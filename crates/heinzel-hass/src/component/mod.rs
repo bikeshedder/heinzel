@@ -4,6 +4,7 @@
 
 pub mod binary_sensor;
 pub mod sensor;
+pub mod switch;
 
 /// Implemented by every platform config struct.
 pub trait Platform {

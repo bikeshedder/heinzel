@@ -1,0 +1,17 @@
+{
+  "name": "Switch",
+  "unique_id": "power_strip_outlet_1_switch",
+  "command_topic": "power_strip/outlet_1/set",
+  "device": {
+    "identifiers": "power_strip",
+    "name": "Power strip",
+    "manufacturer": "Bla electronics",
+    "child_device": {
+      "identifiers": "power_strip_outlet_1",
+      "name": "Outlet 1"
+    }
+  },
+  "origin": {
+    "name": "bla2mqtt"
+  }
+}

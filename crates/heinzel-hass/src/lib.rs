@@ -23,5 +23,5 @@ pub use common::{
     temperature_unit::TemperatureUnit,
     unit::Unit,
 };
-pub use component::{Platform, binary_sensor, sensor};
+pub use component::{Platform, binary_sensor, sensor, switch};
 pub use string_enum::UnknownValue;
