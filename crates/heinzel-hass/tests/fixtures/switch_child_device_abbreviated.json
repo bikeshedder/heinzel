@@ -1,0 +1,17 @@
+{
+  "name": "Switch",
+  "uniq_id": "power_strip_outlet_1_switch",
+  "cmd_t": "power_strip/outlet_1/set",
+  "dev": {
+    "ids": "power_strip",
+    "name": "Power strip",
+    "mf": "Bla electronics",
+    "cdev": {
+      "ids": "power_strip_outlet_1",
+      "name": "Outlet 1"
+    }
+  },
+  "o": {
+    "name": "bla2mqtt"
+  }
+}

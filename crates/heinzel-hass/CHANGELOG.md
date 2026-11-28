@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deserializing (feature `json`) applies shared options like Home Assistant.
 - Add discovery topic helpers (`discovery_topic`, `component_topic`,
   `device_topic`, `is_valid_id`) and the status topic constants.
+- Add `abbreviations::{expand_component_payload, expand_device_payload}`
+  (feature `json`) to expand abbreviated keys and the `~` base topic.
 - `Platform::SCHEMA` for platforms with several config schemas; `Component`
   picks the struct by platform and schema.
 - Add `Date`.
@@ -81,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `DeviceTrigger` (platform `device_automation`) and `DeviceAutomationType`; the `type` key is the field `r#type`.
 - Add `Tag` (tag scanner).
 - Add `Component::PLATFORMS`, the platforms the crate models.
+- Add the child device abbreviations (`cdev`, `cdevs`) from Home Assistant.
 - The `Sensor` and `BinarySensor` builders reject `entity_category: config`, like Home Assistant.
 - Add child devices: `ChildDevice` and `Device.child_device` for entities,
   `DeviceDiscovery.child_devices` with `DiscoveryChildDevice`. `components` is

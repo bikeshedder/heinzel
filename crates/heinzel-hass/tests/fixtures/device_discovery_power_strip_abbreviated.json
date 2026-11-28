@@ -1,0 +1,46 @@
+{
+  "dev": {
+    "ids": "power_strip",
+    "name": "Power strip",
+    "mf": "Bla electronics"
+  },
+  "o": {
+    "name": "bla2mqtt"
+  },
+  "cdevs": [
+    {
+      "ids": "power_strip_outlet_1",
+      "name": "Outlet 1",
+      "cmps": {
+        "outlet_1": {
+          "p": "switch",
+          "name": "Switch",
+          "uniq_id": "power_strip_outlet_1_switch",
+          "cmd_t": "power_strip/outlet_1/set"
+        }
+      }
+    },
+    {
+      "ids": "power_strip_outlet_2",
+      "name": "Outlet 2",
+      "cmps": {
+        "outlet_2": {
+          "p": "switch",
+          "name": "Switch",
+          "uniq_id": "power_strip_outlet_2_switch",
+          "cmd_t": "power_strip/outlet_2/set"
+        }
+      }
+    }
+  ],
+  "cmps": {
+    "power": {
+      "p": "sensor",
+      "name": "Power",
+      "uniq_id": "power_strip_power",
+      "stat_t": "power_strip/power",
+      "dev_cla": "power",
+      "unit_of_meas": "W"
+    }
+  }
+}
