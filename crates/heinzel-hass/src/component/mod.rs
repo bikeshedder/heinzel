@@ -212,6 +212,7 @@ components! {
     Sensor(sensor::Sensor),
     Siren(siren::Siren),
     Switch(switch::Switch),
+    TemplateLight(light::TemplateLight),
     Text(text::Text),
     Time(time::Time),
     Update(update::Update),
