@@ -48,3 +48,8 @@ There are none yet. This project is still very much work in progress.
   x-series](https://www.keba.com/de/emobility/products/x-series/x-serie)
 - [SolarEdge
 SE25K Inverter](https://www.solaredge.com/en/products/residential/pv-inverters/solaredge-home-wave-inverters)
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT) at your option.
