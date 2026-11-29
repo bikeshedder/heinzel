@@ -21,7 +21,6 @@ All crates live in the [`crates/`](crates/) directory:
 
 | Crate | Description |
 | --- | --- |
-| `heinzel-core` | Core types (units, sensors, actuators, heating) |
 | `heinzel-mqtt` | Shared MQTT client and configuration |
 | `heinzel-hass` | Home Assistant MQTT discovery and state publishing |
 | `heinzel-control` | Control logic (work in progress, not part of the workspace yet) |
