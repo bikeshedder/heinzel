@@ -14,9 +14,9 @@ RUN apt-get update \
         time hyperfine fd-find gh \
     && rm -rf /var/lib/apt/lists/*
 
-# Rust. Keep version and components in sync with rust-toolchain.toml (CI
-# checks the version). Login shells reset PATH from /etc/profile, so
-# profile.d puts cargo back.
+# Rust. Keep version and components in sync with rust-toolchain.toml and
+# rust-version in the root Cargo.toml (CI checks the version). Login shells
+# reset PATH from /etc/profile, so profile.d puts cargo back.
 ARG RUST_VERSION=1.100.0
 ARG RUSTUP_VERSION=1.29.3
 ENV RUSTUP_HOME=/usr/local/rustup \
@@ -37,12 +37,6 @@ RUN set -eu; \
         --component clippy,rustfmt,rust-src,rust-analyzer; \
     rm /tmp/rustup-init; \
     echo 'export PATH=/usr/local/cargo/bin:$PATH' > /etc/profile.d/10-rust.sh
-
-# MSRV toolchain for `cargo +"$RUST_MSRV" test …`. Keep in sync with
-# rust-version in the root Cargo.toml (CI checks it).
-ARG RUST_MSRV=1.88
-ENV RUST_MSRV=$RUST_MSRV
-RUN rustup toolchain install "$RUST_MSRV" --profile minimal
 
 # Snapshot review for heinzel-hass (see AGENTS.md).
 ARG INSTA_VERSION=1.49.0
