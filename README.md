@@ -1,32 +1,38 @@
-# NRG - general purpose energy management system
+# Heinzel - general purpose home automation system
 
-## Abstract
+## About
 
-I was fed up with...
+Heinzel is a set of applications written in the Rust programming language
+for automating your home. It started out as an energy management system and
+energy management is still one of its main use cases, but the project is not
+limited to it: any sensor, actuator or device that can be talked to from a
+small Linux box is fair game.
 
-- ...the terrible control software of my Daikin Altherma 3 H HT
-  ECH<sub>2</sub>O (ETSXB16P50D) heat pump.
-- ...the barely useable internet gateway [Gateway RoCon G1
-  EHS157056](https://www.daikin.de/de_de/produkte/product.html/EHS157056.html)
-  for that heat pump.
-- ...the terrible EHS157068 mixer module.
-- ...the lack of interoperability between inverters, charging stations and the
-  heat pump.
-
-This project aims to provide...
-
-- ...a local gateway for the Daikin Altherma 3 H HT connected via the CAN BUS
-  interface.
-- ...a new and open-source mixer control (this obsoletes my mixer unit) using
-  multiple relais and various temperature sensors.
-- ...a simple yet complete power management solution for delivering the excess
-  PV electricity to my heat pump and charging stations.
-
-All that bundled in a set of applications written in the Rust programming
-language, running on a Raspberry PI with a CAN HAT and some Relais.
+The services typically run on a Raspberry PI with a CAN HAT and some Relais.
 
 All communication is done via MQTT and the services are written following
 the [Unix philosophy](https://en.wikipedia.org/wiki/Unix_philosophy).
+Devices are exposed to [Home Assistant](https://www.home-assistant.io/) via
+MQTT discovery.
+
+## Crates
+
+All crates live in the [`crates/`](crates/) directory:
+
+| Crate | Description |
+| --- | --- |
+| `heinzel-core` | Core types (units, sensors, actuators, heating) |
+| `legacy-mqtt` | Shared MQTT client and configuration (legacy, to be replaced by `heinzel-mqtt`) |
+| `legacy-hass` | Home Assistant MQTT discovery and state publishing (legacy, to be replaced by `heinzel-hass`) |
+| `heinzel-control` | Control logic (work in progress, not part of the workspace yet) |
+| `heinzel-timescaledb` | Records MQTT topics into TimescaleDB |
+| `heinzel-bg-etech-ds100` | Adapter for the B+G E-Tech DS100 energy meter |
+| `heinzel-sml` | Adapter for SML (Smart Message Language) energy meters |
+| `heinzel-sunspec` | Adapter for SunSpec compatible solar inverters |
+| `heinzel-keba-p30` | Adapter for the Keba KeContact P30 charging station |
+| `heinzel-keba-p30-rest` | REST API for the Keba KeContact P30 (work in progress, not part of the workspace yet) |
+| `heinzel-ds18b20` | Adapter for DS18B20 1-Wire temperature sensors |
+| `heinzel-waveshare-modbus-rtu-relay-16ch` | Adapter for the Waveshare Modbus RTU Relay 16CH |
 
 ## Installation instructions
 

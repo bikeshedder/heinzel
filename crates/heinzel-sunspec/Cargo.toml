@@ -1,0 +1,18 @@
+[package]
+name = "heinzel-sunspec"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+legacy-hass = { version = "0.1.0", path = "../legacy-hass" }
+legacy-mqtt = { version = "0.1.0", path = "../legacy-mqtt" }
+rumqttc = "0.25.0"
+serde = { version = "1.0.193", features = ["derive"] }
+sunspec = "0.8"
+tokio = { version = "1.33.0", features = ["rt-multi-thread", "macros", "time"] }
+tokio-modbus = "0.16"
+toml = "0.9"
+tracing = "0.1.40"
+tracing-subscriber = "0.3.18"

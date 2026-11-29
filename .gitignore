@@ -1,2 +1,3 @@
 target
-*/nrg-*.toml
+crates/*/heinzel-*.toml
+Makefile

@@ -2,16 +2,16 @@
 edition = 2021
 resolver = "2"
 members = [
-    "nrg-bg-etech-ds100",
-    #"nrg-control",
-    "nrg-core",
-    "nrg-ds18b20",
-    "nrg-hass",
-    "nrg-keba-p30",
-    #"nrg-keba-p30-rest",
-    "nrg-mqtt",
-    "nrg-sml",
-    "nrg-sunspec",
-    "nrg-timescaledb",
-    "nrg-waveshare-modbus-rtu-relay-16ch",
+    "crates/heinzel-bg-etech-ds100",
+    #"crates/heinzel-control",
+    "crates/heinzel-core",
+    "crates/heinzel-ds18b20",
+    "crates/heinzel-keba-p30",
+    #"crates/heinzel-keba-p30-rest",
+    "crates/heinzel-sml",
+    "crates/heinzel-sunspec",
+    "crates/heinzel-timescaledb",
+    "crates/heinzel-waveshare-modbus-rtu-relay-16ch",
+    "crates/legacy-hass",
+    "crates/legacy-mqtt",
 ]
