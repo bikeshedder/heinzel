@@ -1,0 +1,53 @@
+# Pinned image version (Debian trixie with the vscode user and sudo, no Rust).
+FROM mcr.microsoft.com/devcontainers/base:2.2.7-trixie
+
+# gcc, g++, libc6-dev: linker for rustc and C/C++ compilers for -sys crates.
+# cmake, libclang-dev: aws-lc-sys, which keba-p30, sml and bg-etech-ds100
+# build with aws-lc-rs's `bindgen` feature. pkg-config: native library lookup.
+# mosquitto, mosquitto-clients: local broker and CLI tools for testing
+# heinzel-mqtt and the integrations (not started as a service).
+# time: GNU time for peak memory; hyperfine: build/run timings; gh: PRs and CI.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        gcc g++ libc6-dev cmake libclang-dev pkg-config \
+        mosquitto mosquitto-clients \
+        time hyperfine fd-find gh \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rust. Keep version and components in sync with rust-toolchain.toml (CI
+# checks the version). Login shells reset PATH from /etc/profile, so
+# profile.d puts cargo back.
+ARG RUST_VERSION=1.100.0
+ARG RUSTUP_VERSION=1.29.3
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in \
+        amd64) arch=x86_64; sha=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;; \
+        arm64) arch=aarch64; sha=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;; \
+        *) echo "unsupported architecture" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/rustup-init \
+        "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$arch-unknown-linux-gnu/rustup-init"; \
+    echo "$sha  /tmp/rustup-init" | sha256sum -c -; \
+    chmod +x /tmp/rustup-init; \
+    /tmp/rustup-init -y --no-modify-path --profile minimal \
+        --default-toolchain "$RUST_VERSION" \
+        --component clippy,rustfmt,rust-src,rust-analyzer; \
+    rm /tmp/rustup-init; \
+    echo 'export PATH=/usr/local/cargo/bin:$PATH' > /etc/profile.d/10-rust.sh
+
+# MSRV toolchain for `cargo +"$RUST_MSRV" test …`. Keep in sync with
+# rust-version in the root Cargo.toml (CI checks it).
+ARG RUST_MSRV=1.88
+ENV RUST_MSRV=$RUST_MSRV
+RUN rustup toolchain install "$RUST_MSRV" --profile minimal
+
+# Snapshot review for heinzel-hass (see AGENTS.md).
+ARG INSTA_VERSION=1.49.0
+RUN cargo install cargo-insta --version "$INSTA_VERSION" --locked \
+    && rm -rf "$CARGO_HOME/registry" "$CARGO_HOME/git"
+
+# The vscode user runs cargo and rustup (installing tools, adding targets).
+RUN chown -R vscode:vscode "$RUSTUP_HOME" "$CARGO_HOME"

@@ -1,0 +1,5 @@
+# Toolchain for development and the lint job in CI. The MSRV lives in
+# Cargo.toml (`rust-version`) and is tested separately in CI.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt", "rust-src", "rust-analyzer"]

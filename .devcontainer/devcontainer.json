@@ -1,0 +1,46 @@
+// For format details, see https://aka.ms/devcontainer.json. For config options, see the
+// README at: https://github.com/devcontainers/templates/tree/main/src/rust
+{
+	"name": "Heinzel",
+	// Tools go into the Containerfile, so they are cached in the image.
+	"build": {
+		"dockerfile": "Containerfile"
+	},
+
+	// Mount only this project, at /workspace.
+	"workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+	"workspaceFolder": "/workspace",
+
+	// Keep Claude Code state (history, settings, credentials, memory) across rebuilds.
+	// CLAUDE_CONFIG_DIR moves ~/.claude.json into the volume as well.
+	"mounts": [
+		{
+			"source": "hassliebe_devcontainer_claude-config",
+			//"source": "claude-config-${devcontainerId}",
+			"target": "/home/vscode/.claude",
+			"type": "volume"
+		}
+	],
+	"containerEnv": {
+		"CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+	},
+
+	// New volumes are created root-owned. The volume only exists at runtime,
+	// so this cannot move into the Containerfile.
+	"postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude",
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"Anthropic.claude-code",
+				"rust-lang.rust-analyzer",
+				"tamasfe.even-better-toml",
+				"vadimcn.vscode-lldb"
+			],
+			"settings": {
+				"files.watcherExclude": {
+					"**/target/**": true
+				}
+			}
+		}
+	}
+}
