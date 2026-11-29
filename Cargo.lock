@@ -717,8 +717,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
- "heinzel-hass",
- "heinzel-mqtt",
+ "legacy-hass",
+ "legacy-mqtt",
  "serde",
  "tokio",
  "tokio-modbus",
@@ -730,8 +730,8 @@ dependencies = [
 name = "heinzel-ds18b20"
 version = "0.1.0"
 dependencies = [
- "heinzel-hass",
- "heinzel-mqtt",
+ "legacy-hass",
+ "legacy-mqtt",
  "serde",
  "serde_with",
  "tokio",
@@ -756,8 +756,8 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "clap",
- "heinzel-hass",
- "heinzel-mqtt",
+ "legacy-hass",
+ "legacy-mqtt",
  "num-derive",
  "num-traits",
  "rumqttc",
@@ -790,8 +790,8 @@ name = "heinzel-sml"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "heinzel-hass",
- "heinzel-mqtt",
+ "legacy-hass",
+ "legacy-mqtt",
  "serde",
  "sml-rs",
  "tokio",
@@ -805,8 +805,8 @@ dependencies = [
 name = "heinzel-sunspec"
 version = "0.1.0"
 dependencies = [
- "heinzel-hass",
- "heinzel-mqtt",
+ "legacy-hass",
+ "legacy-mqtt",
  "rumqttc",
  "serde",
  "sunspec",
@@ -822,7 +822,7 @@ name = "heinzel-timescaledb"
 version = "0.1.0"
 dependencies = [
  "clap",
- "heinzel-mqtt",
+ "legacy-mqtt",
  "rumqttc",
  "serde",
  "serde_json",
@@ -1040,6 +1040,30 @@ name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
+
+[[package]]
+name = "legacy-hass"
+version = "0.1.0"
+dependencies = [
+ "derive_builder",
+ "rumqttc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "legacy-mqtt"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "itertools 0.14.0",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "libc"

@@ -21,8 +21,8 @@ All crates live in the [`crates/`](crates/) directory:
 
 | Crate | Description |
 | --- | --- |
-| `heinzel-mqtt` | Shared MQTT client and configuration |
-| `heinzel-hass` | Home Assistant MQTT discovery and state publishing |
+| `legacy-mqtt` | Shared MQTT client and configuration (legacy, to be replaced by `heinzel-mqtt`) |
+| `legacy-hass` | Home Assistant MQTT discovery and state publishing (legacy, to be replaced by `heinzel-hass`) |
 | `heinzel-control` | Control logic (work in progress, not part of the workspace yet) |
 | `heinzel-timescaledb` | Records MQTT topics into TimescaleDB |
 | `heinzel-bg-etech-ds100` | Adapter for the B+G E-Tech DS100 energy meter |

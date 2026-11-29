@@ -6,8 +6,8 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-heinzel-hass = { version = "0.1.0", path = "../heinzel-hass" }
-heinzel-mqtt = { version = "0.1.0", path = "../heinzel-mqtt" }
+legacy-hass = { version = "0.1.0", path = "../legacy-hass" }
+legacy-mqtt = { version = "0.1.0", path = "../legacy-mqtt" }
 rumqttc = "0.25.0"
 serde = { version = "1.0.193", features = ["derive"] }
 sunspec = "0.8"

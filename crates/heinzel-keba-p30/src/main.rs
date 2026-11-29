@@ -10,8 +10,8 @@ use std::{
 
 use clap::Parser;
 use config::Config;
-use heinzel_hass::{discovery::announce, state::publish_state};
-use heinzel_mqtt::{
+use legacy_hass::{discovery::announce, state::publish_state};
+use legacy_mqtt::{
     client::{CallbackSubscriber, MqttClient},
     command::{Commands, JsonDecoder},
 };

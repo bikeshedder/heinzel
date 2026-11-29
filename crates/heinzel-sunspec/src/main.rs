@@ -1,6 +1,6 @@
 use std::{error::Error, fs, time::Duration};
 
-use heinzel_mqtt::client::MqttClient;
+use legacy_mqtt::client::MqttClient;
 use rumqttc::QoS;
 use sunspec::{
     client::AsyncClient,

@@ -8,8 +8,8 @@ edition = "2021"
 [dependencies]
 aws-lc-rs = { version = "1", features = ["bindgen"] }
 anyhow = "1.0.75"
-heinzel-hass = { path = "../heinzel-hass" }
-heinzel-mqtt = { path = "../heinzel-mqtt" }
+legacy-hass = { path = "../legacy-hass" }
+legacy-mqtt = { path = "../legacy-mqtt" }
 serde = { version = "1.0.193", features = ["derive"] }
 tokio = { version = "1.35.0", features = ["macros", "rt-multi-thread", "time"] }
 tokio-modbus = "0.16"

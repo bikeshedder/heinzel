@@ -1,6 +1,6 @@
 use std::{collections::HashMap, str::FromStr};
 
-use heinzel_mqtt::config::MqttConfig;
+use legacy_mqtt::config::MqttConfig;
 use serde::Deserialize;
 use tokio_postgres::{Client, Config as PgConfig, Error as PgError, NoTls};
 

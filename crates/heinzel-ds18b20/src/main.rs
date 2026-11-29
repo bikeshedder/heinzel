@@ -1,12 +1,12 @@
 use std::{fs, path::PathBuf};
 
-use heinzel_hass::{
+use legacy_hass::{
     models::{
         device_class::DeviceClass, sensor::Sensor, state_class::StateClass, unit::UnitOfMeasurement,
     },
     state::publish_state,
 };
-use heinzel_mqtt::client::MqttClient;
+use legacy_mqtt::client::MqttClient;
 use tracing::{debug, info, Level};
 use tracing_subscriber::FmtSubscriber;
 
@@ -63,7 +63,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect::<Vec<_>>();
 
     for sensor in &sensors {
-        heinzel_hass::discovery::announce(&mqtt, &cfg.hass, &cfg.hass.object_id, &sensor.hass_sensor)
+        legacy_hass::discovery::announce(&mqtt, &cfg.hass, &cfg.hass.object_id, &sensor.hass_sensor)
             .await?;
     }
 
@@ -86,5 +86,5 @@ struct DS18B20 {
     name: String,
     serial: String,
     temperature_path: PathBuf,
-    hass_sensor: heinzel_hass::models::sensor::Sensor,
+    hass_sensor: legacy_hass::models::sensor::Sensor,
 }

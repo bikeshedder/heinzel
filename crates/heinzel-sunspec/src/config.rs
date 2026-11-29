@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, time::Duration};
 
-use heinzel_hass::config::HomeAssistantConfig;
-use heinzel_mqtt::config::MqttConfig;
+use legacy_hass::config::HomeAssistantConfig;
+use legacy_mqtt::config::MqttConfig;
 
 use serde::Deserialize;
 

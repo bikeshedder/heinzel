@@ -7,7 +7,7 @@ edition = "2021"
 
 [dependencies]
 clap = "4.4.11"
-heinzel-mqtt = { path = "../heinzel-mqtt" }
+legacy-mqtt = { path = "../legacy-mqtt" }
 rumqttc = "0.25.0"
 serde = { version = "1.0.193", features = ["derive"] }
 serde_json = "1.0.108"

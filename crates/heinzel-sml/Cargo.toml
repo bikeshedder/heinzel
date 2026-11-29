@@ -9,8 +9,8 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 aws-lc-rs = { version = "1", features = ["bindgen"] }
-heinzel-hass = { path = "../heinzel-hass" }
-heinzel-mqtt = { path = "../heinzel-mqtt" }
+legacy-hass = { path = "../legacy-hass" }
+legacy-mqtt = { path = "../legacy-mqtt" }
 serde = { version = "1.0.190", features = ["derive"] }
 sml-rs = "0.4"
 tokio = { version = "1.33.0", features = [

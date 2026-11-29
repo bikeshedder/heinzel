@@ -2,12 +2,12 @@ use std::{fs, time::Duration};
 
 use anyhow::Result;
 use config::Config;
-use heinzel_hass::{
+use legacy_hass::{
     discovery::announce,
     models::{device_class::DeviceClass, state_class::StateClass, unit::UnitOfMeasurement},
     state::publish_state,
 };
-use heinzel_mqtt::client::MqttClient;
+use legacy_mqtt::client::MqttClient;
 use tokio::time::sleep;
 use tokio_modbus::{
     client::{Context, Reader},
@@ -29,7 +29,7 @@ async fn main() -> Result<()> {
 
     let mqtt = MqttClient::new(&cfg.mqtt);
 
-    let hass_wh = heinzel_hass::models::sensor::Sensor::builder()
+    let hass_wh = legacy_hass::models::sensor::Sensor::builder()
         .name(format!("{} Energie", cfg.hass.name))
         .default_entity_id(format!("{}_{}", cfg.hass.object_id, "wh"))
         .state_topic(format!("nrg/energy-meter/{}/{}", cfg.hass.object_id, "wh"))
@@ -41,7 +41,7 @@ async fn main() -> Result<()> {
         .build()
         .unwrap();
 
-    let hass_w = heinzel_hass::models::sensor::Sensor::builder()
+    let hass_w = legacy_hass::models::sensor::Sensor::builder()
         .name(format!("{} Leistung", cfg.hass.name))
         .default_entity_id(format!("{}_{}", cfg.hass.object_id, "w"))
         .state_topic(format!("nrg/energy-meter/{}/{}", cfg.hass.object_id, "w"))

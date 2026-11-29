@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use heinzel_hass::{
+use legacy_hass::{
     config::HomeAssistantConfig,
     models::{
         device_class::DeviceClass,
@@ -26,7 +26,7 @@ pub struct Hass {
 impl Hass {
     pub fn new(cfg: &HomeAssistantConfig, config_url: String) -> Self {
         let device = Arc::new(
-            heinzel_hass::models::device::Device::builder()
+            legacy_hass::models::device::Device::builder()
                 .configuration_url(config_url)
                 .identifiers(vec![cfg.object_id.clone()])
                 .manufacturer("KEBA")
