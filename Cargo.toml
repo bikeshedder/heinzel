@@ -4,7 +4,6 @@ resolver = "2"
 members = [
     "crates/heinzel-bg-etech-ds100",
     #"crates/heinzel-control",
-    "crates/heinzel-core",
     "crates/heinzel-ds18b20",
     "crates/heinzel-keba-p30",
     #"crates/heinzel-keba-p30-rest",

@@ -727,13 +727,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "heinzel-core"
-version = "0.1.0"
-dependencies = [
- "time",
-]
-
-[[package]]
 name = "heinzel-ds18b20"
 version = "0.1.0"
 dependencies = [
