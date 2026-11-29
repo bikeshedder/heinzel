@@ -1,3 +1,5 @@
 target
 crates/*/heinzel-*.toml
 Makefile
+*.snap.new
+*.pending-snap
