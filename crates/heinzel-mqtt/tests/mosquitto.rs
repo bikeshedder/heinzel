@@ -225,3 +225,50 @@ async fn last_will_when_dropped() {
     assert_eq!(message.topic, "status/device");
     assert_eq!(message.payload, "lost");
 }
+
+/// A clean disconnect must reach the broker even while messages are still
+/// arriving: closing a socket with unread data resets the connection, and
+/// the broker then drops the DISCONNECT and publishes the last will.
+#[tokio::test]
+async fn no_last_will_after_disconnect() {
+    let Some(broker) = Mosquitto::start().await else {
+        return;
+    };
+    let observer = broker.connect("observer").await;
+    let mut status = observer
+        .subscribe("status/#", QoS::AtLeastOnce)
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    for i in 0..20 {
+        let mut options = broker.options("device");
+        options.last_will = Some(LastWill::new(
+            "status/device",
+            "lost",
+            QoS::AtLeastOnce,
+            false,
+        ));
+        let device = Client::connect(&options);
+        within(device.wait_connected()).await.unwrap();
+        let _noise = device.subscribe("noise", QoS::AtMostOnce).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        for _ in 0..20 {
+            observer
+                .publish("noise", vec![0; 1024], QoS::AtMostOnce, false)
+                .await
+                .unwrap();
+        }
+        device
+            .publish("status/device", format!("bye {i}"), QoS::AtLeastOnce, false)
+            .await
+            .unwrap();
+        device.disconnect().await;
+        drop(device);
+        let message = within(status.recv()).await.unwrap();
+        assert_eq!(message.payload, format!("bye {i}"));
+    }
+    // No will may follow any of the clean disconnects.
+    let late = timeout(Duration::from_millis(300), status.recv()).await;
+    assert!(late.is_err(), "unexpected {late:?}");
+}
