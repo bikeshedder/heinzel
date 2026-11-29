@@ -13,13 +13,19 @@ use std::{
 };
 
 use rumqttc::{AsyncClient, Event, EventLoop, Outgoing, Packet, SubscribeFilter};
-use tokio::sync::{broadcast, watch};
+use tokio::{
+    sync::{broadcast, watch},
+    time::Instant,
+};
 use tracing::{info, warn};
 
 use crate::{ConnectionEvent, ConnectionState, Message, Options, router::Router};
 
 /// Lower bound of the reconnect delay, so a zero delay can't spin.
 const MIN_DELAY: Duration = Duration::from_millis(10);
+
+/// How long to wait for the broker to close the connection after DISCONNECT.
+const LINGER: Duration = Duration::from_secs(1);
 
 /// Held by the client to stop the event loop. Dropping it stops the loop
 /// without a clean disconnect.
@@ -90,10 +96,16 @@ impl Driver {
     async fn run(mut self) {
         let mut delay = self.reconnect_min;
         let mut connected = false;
+        // Set once the DISCONNECT is sent: until then, keep reading so the
+        // socket is not closed with unread data. Linux then resets the
+        // connection, the broker may drop the DISCONNECT and publish the
+        // last will.
+        let mut linger: Option<Instant> = None;
         loop {
             let event = tokio::select! {
                 // `close` was called or the client is gone.
                 _ = self.closed.changed() => break,
+                _ = sleep_until_some(linger) => break,
                 event = self.eventloop.poll() => event,
             };
             match event {
@@ -115,7 +127,10 @@ impl Driver {
                         retain: publish.retain,
                     });
                 }
-                Ok(Event::Outgoing(Outgoing::Disconnect)) if self.is_disconnecting() => break,
+                Ok(Event::Outgoing(Outgoing::Disconnect)) if self.is_disconnecting() => {
+                    // The broker closes the connection; wait for that.
+                    linger = Some(Instant::now() + LINGER);
+                }
                 Ok(_) => {}
                 Err(err) => {
                     if self.is_disconnecting() {
@@ -167,5 +182,13 @@ impl Driver {
                 warn!("cannot restore subscriptions, the connection is closed");
             }
         });
+    }
+}
+
+/// Sleeps until `deadline`, or forever if there is none.
+async fn sleep_until_some(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
     }
 }
