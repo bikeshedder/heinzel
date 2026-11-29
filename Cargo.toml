@@ -1,10 +1,10 @@
 [workspace]
-edition = 2021
-resolver = "2"
+resolver = "3"
 members = [
     "crates/heinzel-bg-etech-ds100",
     #"crates/heinzel-control",
     "crates/heinzel-ds18b20",
+    "crates/heinzel-hass",
     "crates/heinzel-keba-p30",
     #"crates/heinzel-keba-p30-rest",
     "crates/heinzel-sml",
@@ -13,4 +13,14 @@ members = [
     "crates/heinzel-waveshare-modbus-rtu-relay-16ch",
     "crates/legacy-hass",
     "crates/legacy-mqtt",
+    "xtask",
 ]
+# Plain `cargo test`/`cargo clippy` in the root check only the strictly
+# checked crates; the legacy crates are built with `--workspace`.
+default-members = ["crates/heinzel-hass"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/bikeshedder/heinzel"
