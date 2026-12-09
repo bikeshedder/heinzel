@@ -1,0 +1,207 @@
+//! Home Assistant device discovery, generated from the device definition.
+
+use std::collections::BTreeMap;
+
+use heinzel_hass::{
+    Availability, Component, DeviceDiscovery, EntityCategory, Nullable, Origin, SharedOptions,
+    binary_sensor::BinarySensor,
+    button::Button,
+    number::Number,
+    select::Select,
+    sensor::{Sensor, SensorDeviceClass},
+    switch::Switch,
+    text::Text,
+};
+
+use crate::{
+    device::Node,
+    entity::{AnyEntity, Category, Kind, Spec},
+    id::Id,
+    topics::Topics,
+    value::Datatype,
+};
+
+/// The discovery topic and payload of a device. Children are linked to their
+/// parent (`via_device`) and available while the root is.
+pub(crate) fn discovery(prefix: &str, node: &Node, root: &Node) -> (String, Vec<u8>) {
+    let Node {
+        id, info, topics, ..
+    } = node;
+    let components = node
+        .entities
+        .iter()
+        .map(|entity| (entity.id().to_owned(), component(id, topics, &**entity)))
+        .collect::<BTreeMap<_, _>>();
+    let discovery = DeviceDiscovery {
+        components,
+        device: heinzel_hass::Device {
+            identifiers: vec![identifier(id)],
+            via_device: node.parent.as_ref().map(identifier),
+            name: info.name.clone(),
+            manufacturer: info.manufacturer.clone(),
+            model: info.model.clone(),
+            serial_number: info.serial_number.clone(),
+            hw_version: info.hw_version.clone(),
+            sw_version: info.sw_version.clone(),
+            configuration_url: info.configuration_url.clone(),
+            ..Default::default()
+        },
+        origin: Origin {
+            name: "heinzel".to_owned(),
+            sw_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
+            support_url: Some(env!("CARGO_PKG_REPOSITORY").to_owned()),
+        },
+        shared: SharedOptions {
+            availability: vec![Availability {
+                topic: root.topics.availability(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let topic = heinzel_hass::discovery::device_topic(prefix, None, id);
+    let payload = serde_json::to_vec(&discovery).expect("discovery payloads always serialize");
+    (topic, payload)
+}
+
+/// The Home Assistant device identifier of a device.
+fn identifier(id: &Id) -> String {
+    format!("heinzel-{id}")
+}
+
+/// Fields every component has.
+struct Common {
+    name: Option<Nullable<String>>,
+    unique_id: Option<String>,
+    default_entity_id: Option<String>,
+    entity_category: Option<EntityCategory>,
+}
+
+impl Common {
+    fn new(device: &Id, entity: &str, platform: &str, spec: &Spec) -> Self {
+        let object_id = format!("{device}_{entity}").replace('-', "_");
+        Self {
+            name: Some(Nullable::Value(
+                spec.name.clone().unwrap_or_else(|| entity.to_owned()),
+            )),
+            unique_id: Some(format!("{device}_{entity}")),
+            default_entity_id: Some(format!("{platform}.{object_id}")),
+            entity_category: match (spec.category, spec.kind) {
+                (Category::Primary, _) => None,
+                // Home Assistant rejects `config` for read-only entities.
+                (Category::Config, Kind::Sensor) => None,
+                (Category::Config, _) => Some(EntityCategory::Config),
+                (Category::Diagnostic, _) => Some(EntityCategory::Diagnostic),
+            },
+        }
+    }
+}
+
+/// Fills the fields of `Common` into a component struct.
+macro_rules! with_common {
+    ($common:expr, $ty:ident { $($field:ident: $value:expr),* $(,)? }) => {{
+        let common = $common;
+        $ty {
+            name: common.name,
+            unique_id: common.unique_id,
+            default_entity_id: common.default_entity_id,
+            entity_category: common.entity_category,
+            $($field: $value,)*
+            ..Default::default()
+        }
+    }};
+}
+
+fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component {
+    let spec = entity.spec();
+    let id = entity.id();
+    let state_topic = topics.entity(id);
+    let command_topic = topics.command(id);
+    let mut component = match (spec.kind, &spec.datatype) {
+        (Kind::Sensor, Datatype::Boolean) => Component::BinarySensor(with_common!(
+            Common::new(device, id, "binary_sensor", spec),
+            BinarySensor {
+                state_topic: state_topic,
+                payload_on: Some("true".to_owned()),
+                payload_off: Some("false".to_owned()),
+                device_class: parse(spec.device_class()),
+            }
+        )),
+        (Kind::Sensor, Datatype::Enum(options)) => Component::Sensor(with_common!(
+            Common::new(device, id, "sensor", spec),
+            Sensor {
+                state_topic: state_topic,
+                device_class: Some(SensorDeviceClass::Enum),
+                options: Some(options.clone()),
+            }
+        )),
+        (Kind::Sensor, _) => Component::Sensor(with_common!(
+            Common::new(device, id, "sensor", spec),
+            Sensor {
+                state_topic: state_topic,
+                unit_of_measurement: spec.unit.clone(),
+                device_class: parse(spec.device_class()),
+                state_class: spec.state_class(),
+            }
+        )),
+        (Kind::Control, Datatype::Boolean) => Component::Switch(with_common!(
+            Common::new(device, id, "switch", spec),
+            Switch {
+                command_topic: command_topic,
+                state_topic: Some(state_topic),
+                payload_on: Some("true".to_owned()),
+                payload_off: Some("false".to_owned()),
+                state_on: Some("true".to_owned()),
+                state_off: Some("false".to_owned()),
+                device_class: parse(spec.device_class()),
+            }
+        )),
+        (Kind::Control, Datatype::Integer | Datatype::Float) => Component::Number(with_common!(
+            Common::new(device, id, "number", spec),
+            Number {
+                command_topic: command_topic,
+                state_topic: Some(state_topic),
+                min: spec.min,
+                max: spec.max,
+                step: spec.step,
+                unit_of_measurement: spec.unit.clone(),
+                device_class: parse(spec.device_class()),
+            }
+        )),
+        (Kind::Control, Datatype::Enum(options)) => Component::Select(with_common!(
+            Common::new(device, id, "select", spec),
+            Select {
+                command_topic: command_topic,
+                state_topic: Some(state_topic),
+                options: options.clone(),
+            }
+        )),
+        (Kind::Control, Datatype::String) => Component::Text(with_common!(
+            Common::new(device, id, "text", spec),
+            Text {
+                command_topic: command_topic,
+                state_topic: Some(state_topic),
+            }
+        )),
+        (Kind::Button, _) => Component::Button(with_common!(
+            Common::new(device, id, "button", spec),
+            Button {
+                command_topic: command_topic,
+            }
+        )),
+    };
+    if let Some(hook) = &spec.hass {
+        hook(&mut component);
+    }
+    component
+}
+
+/// A platform's device class from its string. Unknown strings become the
+/// platform enum's `Other` variant.
+fn parse<C: std::str::FromStr<Err = std::convert::Infallible>>(class: Option<&str>) -> Option<C> {
+    class.map(|class| match class.parse() {
+        Ok(class) => class,
+        Err(never) => match never {},
+    })
+}

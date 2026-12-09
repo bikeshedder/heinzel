@@ -8,6 +8,8 @@ members = [
     "crates/heinzel-keba-p30",
     #"crates/heinzel-keba-p30-rest",
     "crates/heinzel-mqtt",
+    "crates/heinzel-sdk",
+    "crates/heinzel-sdk-macros",
     "crates/heinzel-sml",
     "crates/heinzel-sunspec",
     "crates/heinzel-timescaledb",
@@ -18,7 +20,12 @@ members = [
 ]
 # Plain `cargo test`/`cargo clippy` in the root check only the strictly
 # checked crates; the legacy crates are built with `--workspace`.
-default-members = ["crates/heinzel-hass", "crates/heinzel-mqtt"]
+default-members = [
+    "crates/heinzel-hass",
+    "crates/heinzel-mqtt",
+    "crates/heinzel-sdk",
+    "crates/heinzel-sdk-macros",
+]
 
 [workspace.package]
 edition = "2024"

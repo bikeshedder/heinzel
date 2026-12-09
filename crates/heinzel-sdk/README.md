@@ -1,0 +1,258 @@
+# heinzel-sdk
+
+Define a device and its entities once. heinzel derives the MQTT topics, typed
+handles for values, typed commands, the device lifecycle and Home Assistant
+discovery.
+
+> **Prototype.** The API is under review and will change.
+
+## Example
+
+```rust
+use heinzel_sdk::{
+    Button, Category, Control, Device, Running, Sensor, Settings,
+    mqtt::MemoryBroker,
+    vocabulary::unit::{UnitOfElectricCurrent, UnitOfPower},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ChargingState {
+    Ready,
+    Active,
+    Suspended,
+}
+
+heinzel_sdk::value_enum!(ChargingState {
+    Ready => "ready",
+    Active => "active",
+    Suspended => "suspended",
+});
+
+/// What others can ask the wallbox to do.
+#[derive(Debug, PartialEq)]
+enum Command {
+    Enable(bool),
+    SetCurrent(u16),
+    UnlockPlug,
+}
+
+#[derive(Device)]
+#[device(manufacturer = "KEBA", model = "P30", command = Command)]
+struct Wallbox {
+    charging_state: Sensor<ChargingState>,
+    #[entity(name = "Power", unit = UnitOfPower::Watt)]
+    active_power: Sensor<f64>,
+    #[entity(command = Command::Enable, restore_or = true)]
+    enabled: Control<bool>,
+    #[entity(
+        command = Command::SetCurrent,
+        unit = UnitOfElectricCurrent::Milliampere,
+        range = 6000..=16000,
+        step = 100,
+        category = Category::Config,
+    )]
+    charging_current: Control<u16>,
+    #[entity(command = Command::UnlockPlug)]
+    unlock_plug: Button,
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), heinzel_sdk::Error> {
+    // Runtime information (configuration, hardware) wins over `#[device]`.
+    let builder = Wallbox::builder("keba-garage")
+        .name("Wallbox Garage")
+        .serial_number("22011234");
+
+    // `Settings::new("localhost")` connects to a broker; tests use one in
+    // memory.
+    let broker = MemoryBroker::new();
+    let Running {
+        entities: wallbox,
+        mut commands,
+        handle,
+    } = builder.start(Settings::memory(&broker)).await?;
+
+    // The restored value of `enabled` arrives as the first command.
+    assert_eq!(commands.recv().await, Some(Command::Enable(true)));
+    wallbox.charging_state.publish(ChargingState::Active);
+    wallbox.active_power.publish(11_000.0);
+    wallbox.charging_current.publish(16_000);
+
+    // In the integration's main loop:
+    // tokio::select! {
+    //     Some(command) = commands.recv() => match command {
+    //         Command::Enable(on) => { /* apply */ wallbox.enabled.publish(on); }
+    //         Command::SetCurrent(ma) => { /* apply */ wallbox.charging_current.publish(ma); }
+    //         Command::UnlockPlug => { /* apply */ }
+    //     },
+    //     _ = poll.tick() => { /* read the hardware, publish */ }
+    // }
+
+    handle.stop().await;
+    Ok(())
+}
+```
+
+Two examples run against a broker in memory:
+
+- `cargo run -p heinzel-sdk --example wallbox`: the full
+  version of the above.
+- `cargo run -p heinzel-sdk --example thermagate`: a gateway
+  whose child devices and entities come from a catalog file.
+
+## Devices
+
+A device is a type: `#[derive(Device)]` on a struct of entity handles, or a
+unit struct for a device whose entities are all known only at runtime.
+
+- **`#[device(...)]`** holds the static information. `command = Type` sets
+  the command type; every other `key = value` is a method of `Info` (`name`,
+  `manufacturer`, `model`, `sw_version`, …).
+- **`Wallbox::builder(id)`** starts the definition. Runtime information goes
+  on the builder, one by one (`.serial_number(…)`) or as an `Info` read from
+  the hardware (`.info(info)`), and wins.
+- **`start`** takes the `Settings` for the whole tree: the broker
+  (`Settings::new(host)`, MQTT `Options` from a configuration file, or
+  `Settings::memory(&broker)`), Home Assistant (`.home_assistant()`) and the
+  restore timeout. The client ID is the device ID. It returns `Running`:
+  the `entities` (the struct), the `commands` and the `handle` to stop the
+  device. Dropping the handle doesn't stop it.
+
+## Entities
+
+| Handle | Others can | Home Assistant |
+|---|---|---|
+| `Sensor<T>` | read | `sensor`, `binary_sensor` for `bool` |
+| `Control<T>` | read and set | `switch` (`bool`), `number` (numbers), `select` (enums), `text` (`String`) |
+| `Button` | press | `button` |
+
+`T` is a `Value`: `bool`, the integer types, `f32`, `f64`, `String`, or an
+enum with `value_enum!`. Payloads are plain text (`21.5`, `true`, `active`).
+
+The kind of each field comes from its type, the entity ID from its name
+(`charging_current` → `charging-current`). One `#[entity(...)]` per field
+configures it: every `key = value` becomes the call `.key(value)` on the
+entity's builder, so the keys are its methods and a typo is a compile error
+at the key. Two keys are special: `command = …` (controls and buttons need
+it) and `id = "…"`.
+
+- **Configuration only while defining.** `builder.sensor(id)` returns an
+  `EntityBuilder` with the configuration methods; `.into()` turns it into the
+  handle, which only has `publish`, `get` and `id`. The builder borrows the
+  device builder, so configuring after the start doesn't compile.
+- **Units imply device classes** where that is unambiguous (W → `power`,
+  mA → `current`, kWh → `energy`); `device_class` overrides. Numeric sensors
+  get the state class `measurement`, energy `total_increasing`. The
+  vocabulary is Home Assistant's (`heinzel_sdk::vocabulary`).
+- **`publish` never blocks** and only sends changes. Values published before
+  the start or while disconnected are sent when the device (re)connects.
+- **`restore_or(default)`** (or `restore()` for `T::default()`) takes the
+  value from the broker on start, the retained value of the previous run, or
+  the default. Restored values of controls arrive as commands, so the
+  integration applies them like any other. If the broker is unreachable, the
+  device starts with the default and takes the retained value once
+  connected; the default never overwrites it.
+- **`start` checks** what no type can: IDs (lowercase letters, digits and
+  hyphens, unique), empty ranges, non-positive steps, restore defaults
+  outside the range, empty or duplicate options.
+
+`#[derive(Entities)]` (with `#[entities(command = Type)]`) makes a reusable
+group of entities: `builder.entities::<Socket>()`, or
+`builder.entities_with::<Socket>(Command::Left)` to wrap its commands into
+the device's.
+
+## Commands
+
+The integration's own type, usually an enum. `command = Command::SetCurrent`
+maps each value of a control (any `Fn(T) -> Command`); a button makes its
+command on each press (`Fn() -> Command`), so commands needn't be `Clone`.
+All commands of a device and its children arrive at one `Commands`, already
+decoded and checked against the range and options. Invalid, out-of-range
+and retained commands are logged and dropped. Commands don't change the
+state: the integration applies them and publishes the result.
+
+## Entities known at runtime
+
+When a catalog file decides the entities, the integration matches on the
+catalog's type once and uses the typed builders from there, so the
+configuration is checked as for static devices (`range` on a `bool` doesn't
+compile). `State<DynValue>` holds the state of an entity of any type, for one
+list of all parameters. `control_dyn` maps commands as `DynValue`s together
+with the control's state, so a command carries what to publish once it is
+applied. `.options(…)` restricts a `String` entity to options from the
+catalog, and `.maybe(…)` applies optional settings:
+
+```rust,ignore
+let write = move |state, value| Write { address: address.clone(), value, state };
+let state: State<DynValue> = match (&param.kind, param.writable) {
+    (Kind::Float, false) => builder.sensor::<f64>(id).maybe(unit, |s, unit| s.unit(unit)).into(),
+    (Kind::Float, true) => builder
+        .control_dyn::<f64>(id, write)
+        .maybe(range, |c, (min, max)| c.range(min..=max))
+        .into(),
+    (Kind::Enum(options), true) => builder.control_dyn::<String>(id, write).options(options.clone()).into(),
+    // …
+};
+```
+
+## Child devices
+
+A device can have children, e.g. a heat pump gateway with its heating
+circuits: `gateway.child(Circuit::builder("hc1").name("Heating circuit 1"))`
+adds the child and returns its struct. Children:
+
+- are devices of their own, with their ID prefixed by the parent's
+  (`thermagate-hc1`) and, in Home Assistant, their own device linked to the
+  parent (`via_device`);
+- share the connection and the lifecycle of the started device: only it has
+  an availability, and the children are available while it is `online`;
+- send their commands to its `Commands` (`child_with` maps them);
+- can have children.
+
+## Without the derive
+
+The derive only calls the builder:
+
+```rust,ignore
+impl Device for Wallbox {
+    type Command = Command;
+
+    fn builder(id: impl Into<String>) -> DeviceBuilder<Self> {
+        DeviceBuilder::new(id, |builder| Wallbox {
+            power: builder.sensor("active-power").unit(UnitOfPower::Watt).into(),
+            enabled: builder.control("enabled", Command::Enable).restore_or(true).into(),
+            unlock: builder.button("unlock-plug", || Command::UnlockPlug).into(),
+        })
+        .info(Info::new().manufacturer("KEBA"))
+    }
+}
+```
+
+## Lifecycle and topics
+
+`start` sets the last will, restores values, subscribes to commands and
+publishes all values, the Home Assistant discovery (if enabled) and
+`online`. After every reconnect it publishes everything again; `stop`
+publishes `offline` and ends `Commands`.
+
+```text
+<device>/availability       online | offline (retained, not for children)
+<device>/<entity>           value (retained)
+<device>/<entity>/set       commands
+```
+
+Topics have no global prefix, and the availability uses Home Assistant's
+default payloads. The entity ID `availability` is reserved.
+
+## Home Assistant
+
+With `.home_assistant()` in the `Settings`, the device and its children are
+announced via MQTT device discovery, again after reconnects and when Home
+Assistant comes online. Names, units, classes and categories of entities and
+the `Info` of devices go there. `.hass(|component| …)` on an entity adjusts
+the generated component.
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT) at your option.
