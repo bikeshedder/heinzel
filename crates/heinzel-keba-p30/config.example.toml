@@ -1,0 +1,20 @@
+# heinzel-keba-p30 configuration. Copy it, e.g. to heinzel-keba-p30-left.toml,
+# and pass the path as the only argument.
+
+# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+id = "charging-station-left"
+name = "Wallbox Left"
+# Announce the wallbox to Home Assistant (device discovery). Default: true.
+home_assistant = true
+
+[modbus]
+address = "192.0.2.30:502"
+unit = 1
+# Seconds between two readings.
+poll_interval = 5
+
+[mqtt]
+host = "localhost"
+client_id = "heinzel-keba-p30-left"
+# username = "heinzel"
+# password = "secret"

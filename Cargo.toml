@@ -22,6 +22,7 @@ members = [
 # checked crates; the legacy crates are built with `--workspace`.
 default-members = [
     "crates/heinzel-hass",
+    "crates/heinzel-keba-p30",
     "crates/heinzel-mqtt",
     "crates/heinzel-sdk",
     "crates/heinzel-sdk-macros",

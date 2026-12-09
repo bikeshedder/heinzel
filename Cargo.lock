@@ -794,15 +794,10 @@ dependencies = [
 name = "heinzel-keba-p30"
 version = "0.1.0"
 dependencies = [
- "aws-lc-rs",
  "clap",
- "legacy-hass",
- "legacy-mqtt",
- "num-derive",
- "num-traits",
- "rumqttc",
+ "heinzel-sdk",
  "serde",
- "strum 0.27.2",
+ "serde_json",
  "thiserror",
  "tokio",
  "tokio-modbus",
@@ -1299,17 +1294,6 @@ name = "num-conv"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
-
-[[package]]
-name = "num-derive"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed3955f1a9c7c0c15e092f9c887db08b1fc683305fdf6eb6684f22555355e202"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "num-traits"
@@ -1996,16 +1980,7 @@ version = "0.26.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8fec0f0aef304996cf250b31b5a10dee7980c85da9d759361292b8bca5a18f06"
 dependencies = [
- "strum_macros 0.26.4",
-]
-
-[[package]]
-name = "strum"
-version = "0.27.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af23d6f6c1a224baef9d3f61e287d2761385a5b88fdab4eb4c6f11aeb54c4bcf"
-dependencies = [
- "strum_macros 0.27.2",
+ "strum_macros",
 ]
 
 [[package]]
@@ -2022,18 +1997,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "strum_macros"
-version = "0.27.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7695ce3845ea4b33927c055a39dc438a45b059f7c1b3d91d38d10355fb8cbca7"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2046,7 +2009,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f245c714ddf99fb540e93e8a3955f691f645260ef00051e8d2b85653e3697c9a"
 dependencies = [
  "bitflags 2.13.2",
- "strum 0.26.3",
+ "strum",
  "thiserror",
  "tokio",
  "tokio-modbus",
