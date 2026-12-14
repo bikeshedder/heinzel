@@ -14,24 +14,7 @@ members = [
     "crates/heinzel-sunspec",
     "crates/heinzel-timescaledb",
     "crates/heinzel-waveshare-modbus-rtu-relay-16ch",
-    "crates/legacy-hass",
-    "crates/legacy-mqtt",
     "xtask",
-]
-# Plain `cargo test`/`cargo clippy` in the root check only the strictly
-# checked crates; the legacy crates are built with `--workspace`.
-default-members = [
-    "crates/heinzel-bg-etech-ds100",
-    "crates/heinzel-ds18b20",
-    "crates/heinzel-hass",
-    "crates/heinzel-keba-p30",
-    "crates/heinzel-mqtt",
-    "crates/heinzel-sdk",
-    "crates/heinzel-sdk-macros",
-    "crates/heinzel-sml",
-    "crates/heinzel-sunspec",
-    "crates/heinzel-timescaledb",
-    "crates/heinzel-waveshare-modbus-rtu-relay-16ch",
 ]
 
 [workspace.package]
