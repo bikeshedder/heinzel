@@ -2,15 +2,16 @@
 FROM mcr.microsoft.com/devcontainers/base:2.2.7-trixie
 
 # gcc, g++, libc6-dev: linker for rustc and C/C++ compilers for -sys crates.
-# cmake, libclang-dev: aws-lc-sys, which keba-p30, sml and bg-etech-ds100
-# build with aws-lc-rs's `bindgen` feature. pkg-config: native library lookup.
+# cmake, libclang-dev: aws-lc-sys, which bg-etech-ds100 builds with
+# aws-lc-rs's `bindgen` feature. pkg-config: native library lookup.
 # mosquitto, mosquitto-clients: local broker and CLI tools for testing
 # heinzel-mqtt and the integrations (not started as a service).
+# sqlite3: inspecting Home Assistant's recorder database.
 # time: GNU time for peak memory; hyperfine: build/run timings; gh: PRs and CI.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         gcc g++ libc6-dev cmake libclang-dev pkg-config \
-        mosquitto mosquitto-clients \
+        mosquitto mosquitto-clients sqlite3 \
         time hyperfine fd-find gh \
     && rm -rf /var/lib/apt/lists/*
 
