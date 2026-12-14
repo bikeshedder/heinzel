@@ -678,10 +678,10 @@ dependencies = [
 name = "heinzel-sunspec"
 version = "0.1.0"
 dependencies = [
- "legacy-hass",
- "legacy-mqtt",
- "rumqttc",
+ "clap",
+ "heinzel-sdk",
  "serde",
+ "serde_json",
  "sunspec",
  "tokio",
  "tokio-modbus",

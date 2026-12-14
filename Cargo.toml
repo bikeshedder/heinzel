@@ -29,6 +29,7 @@ default-members = [
     "crates/heinzel-sdk",
     "crates/heinzel-sdk-macros",
     "crates/heinzel-sml",
+    "crates/heinzel-sunspec",
 ]
 
 [workspace.package]

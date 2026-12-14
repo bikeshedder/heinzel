@@ -1,0 +1,20 @@
+# heinzel-sunspec configuration. Copy it, e.g. to heinzel-sunspec.toml, and
+# pass the path as the only argument.
+
+# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+id = "solar-inverter"
+name = "Solar inverter"
+# Announce the inverter to Home Assistant (device discovery). Default: true.
+home_assistant = true
+
+[modbus]
+addr = "192.168.1.10:502"
+unit = 1
+# Seconds between two readings. Default: 5.
+poll_interval = 5
+
+[mqtt]
+host = "localhost"
+client_id = "heinzel-sunspec"
+# username = "heinzel"
+# password = "secret"
