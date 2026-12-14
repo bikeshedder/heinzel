@@ -1,0 +1,21 @@
+# heinzel-bg-etech-ds100 configuration. Copy it, e.g. to
+# heinzel-bg-etech-ds100.toml, and pass the path as the only argument.
+
+# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+id = "energy-meter-heat-pump"
+name = "Heat pump"
+# Announce the meter to Home Assistant (device discovery). Default: true.
+home_assistant = true
+
+[modbus]
+device = "/dev/ttyACM0"
+baud = 9600
+unit = 1
+# Seconds between two readings.
+poll_interval = 0.5
+
+[mqtt]
+host = "localhost"
+client_id = "heinzel-bg-etech-ds100"
+# username = "heinzel"
+# password = "secret"

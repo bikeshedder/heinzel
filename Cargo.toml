@@ -21,6 +21,7 @@ members = [
 # Plain `cargo test`/`cargo clippy` in the root check only the strictly
 # checked crates; the legacy crates are built with `--workspace`.
 default-members = [
+    "crates/heinzel-bg-etech-ds100",
     "crates/heinzel-hass",
     "crates/heinzel-keba-p30",
     "crates/heinzel-mqtt",

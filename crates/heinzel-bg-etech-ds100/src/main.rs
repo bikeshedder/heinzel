@@ -1,75 +1,194 @@
-use std::{fs, time::Duration};
+//! B+G E-Tech DS100 energy meter integration: reads the meter via Modbus
+//! RTU and announces it as a heinzel device.
 
-use anyhow::Result;
-use config::Config;
-use legacy_hass::{
-    discovery::announce,
-    models::{device_class::DeviceClass, state_class::StateClass, unit::UnitOfMeasurement},
-    state::publish_state,
+use std::{convert::Infallible, fs, path::PathBuf};
+
+use clap::Parser;
+use heinzel_sdk::{
+    Device, DeviceBuilder, Running, Sensor, Settings,
+    hass::Component,
+    vocabulary::unit::{UnitOfEnergy, UnitOfPower},
 };
-use legacy_mqtt::client::MqttClient;
-use tokio::time::sleep;
+use tokio::{
+    signal::unix::{SignalKind, signal},
+    time::{MissedTickBehavior, interval},
+};
 use tokio_modbus::{
-    client::{Context, Reader},
     Slave,
+    client::{Context, Reader},
 };
 use tokio_serial::SerialStream;
+use tracing::{debug, error, info};
+use tracing_subscriber::EnvFilter;
+
+use crate::config::Config;
 
 mod config;
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    let data = fs::read("heinzel-bg-etech-ds100.toml").expect("Could not read config.toml");
-    let data = String::from_utf8(data).expect("Config file contains non-utf8 characters");
-    let cfg: Config = toml::from_str(&data).expect("Error in config file");
+/// Active power, in W.
+const POWER: u16 = 0x0420;
+/// Total active energy, in 10 Wh.
+const ENERGY: u16 = 0x010E;
 
-    let builder = tokio_serial::new(cfg.modbus.device, cfg.modbus.baud);
-    let stream = SerialStream::open(&builder)?;
-    let mut ctx = tokio_modbus::client::rtu::attach_slave(stream, Slave(cfg.modbus.slave));
+#[derive(Parser)]
+#[command(version, about)]
+struct Args {
+    /// The configuration file, see `config.example.toml`.
+    config_file: PathBuf,
+}
 
-    let mqtt = MqttClient::new(&cfg.mqtt);
+struct Meter {
+    /// In Wh.
+    energy: Sensor<f64>,
+    /// In W.
+    power: Sensor<f64>,
+}
 
-    let hass_wh = legacy_hass::models::sensor::Sensor::builder()
-        .name(format!("{} Energie", cfg.hass.name))
-        .default_entity_id(format!("{}_{}", cfg.hass.object_id, "wh"))
-        .state_topic(format!("nrg/energy-meter/{}/{}", cfg.hass.object_id, "wh"))
-        .unique_id(format!("{}_{}", cfg.hass.object_id, "wh"))
-        .device_class(DeviceClass::Energy)
-        .state_class(StateClass::TotalIncreasing)
-        .unit_of_measurement(UnitOfMeasurement::WattHours)
-        .icon("mdi:heat-pump-outline")
-        .build()
-        .unwrap();
+impl Device for Meter {
+    type Command = Infallible;
 
-    let hass_w = legacy_hass::models::sensor::Sensor::builder()
-        .name(format!("{} Leistung", cfg.hass.name))
-        .default_entity_id(format!("{}_{}", cfg.hass.object_id, "w"))
-        .state_topic(format!("nrg/energy-meter/{}/{}", cfg.hass.object_id, "w"))
-        .device_class(DeviceClass::Power)
-        .unique_id(format!("{}_{}", cfg.hass.object_id, "w"))
-        .unit_of_measurement(UnitOfMeasurement::Watt)
-        .icon("mdi:home-lightning-bolt-outline")
-        .build()
-        .unwrap();
-
-    announce(&mqtt, &cfg.hass, &cfg.hass.object_id, &hass_wh).await?;
-    announce(&mqtt, &cfg.hass, &cfg.hass.object_id, &hass_w).await?;
-
-    loop {
-        let w = read_u32(&mut ctx, 0x420).await?;
-        let wh = read_u32(&mut ctx, 0x010E).await? * 10;
-        println!("{:4} W  {:6} Wh", w, wh);
-        publish_state(&mqtt, &hass_w, w).await?;
-        publish_state(&mqtt, &hass_wh, wh).await?;
-        sleep(Duration::from_millis(500)).await;
+    fn builder(id: impl Into<String>) -> DeviceBuilder<Self> {
+        DeviceBuilder::new(id, |b| Meter {
+            energy: b
+                .sensor("energy")
+                .name("Energy")
+                .unit(UnitOfEnergy::WattHour)
+                .hass(icon("mdi:heat-pump-outline"))
+                .into(),
+            power: b
+                .sensor("power")
+                .name("Power")
+                .unit(UnitOfPower::Watt)
+                .hass(icon("mdi:home-lightning-bolt-outline"))
+                .into(),
+        })
+        .manufacturer("B+G E-Tech")
+        .model("DS100")
     }
 }
 
-async fn read_u32(ctx: &mut Context, addr: u16) -> Result<u32> {
-    let data: [u16; 2] = ctx
-        .read_holding_registers(addr, 2)
-        .await??
-        .try_into()
-        .expect("read_holding_registers returned the wrong amount of registers");
-    Ok(((data[0] as u32) << 16) + (data[1] as u32))
+/// Sets the icon of a sensor.
+fn icon(icon: &'static str) -> impl Fn(&mut Component) + Send + Sync + 'static {
+    move |component| {
+        if let Component::Sensor(sensor) = component {
+            sensor.icon = Some(icon.to_owned());
+        }
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .init();
+
+    let args = Args::parse();
+    let config: Config = toml::from_str(&fs::read_to_string(&args.config_file)?)?;
+
+    info!(device = config.modbus.device, "opening the serial port");
+    let serial = SerialStream::open(&tokio_serial::new(
+        &config.modbus.device,
+        config.modbus.baud,
+    ))?;
+    let mut ctx = tokio_modbus::client::rtu::attach_slave(serial, Slave(config.modbus.unit));
+
+    let mut settings = Settings::from(config.mqtt);
+    if config.home_assistant {
+        settings = settings.home_assistant();
+    }
+    // A meter has no commands; `_commands` only ends with the device.
+    let Running {
+        entities: meter,
+        commands: _commands,
+        handle,
+    } = Meter::builder(config.id)
+        .name(config.name)
+        .start(settings)
+        .await?;
+
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut poll = interval(config.modbus.poll_interval);
+    poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let result = loop {
+        tokio::select! {
+            _ = poll.tick() => {
+                if let Err(err) = update(&mut ctx, &meter).await {
+                    break Err(err);
+                }
+            }
+            _ = tokio::signal::ctrl_c() => break Ok(()),
+            _ = terminate.recv() => break Ok(()),
+        }
+    };
+    // Publishes `offline`; the supervisor restarts the integration after an
+    // error.
+    handle.stop().await;
+    if let Err(err) = &result {
+        error!(%err, "stopped");
+    }
+    result
+}
+
+/// Reads the meter and publishes its values.
+async fn update(ctx: &mut Context, meter: &Meter) -> Result<(), Box<dyn std::error::Error>> {
+    let watts = read_u32(ctx, POWER).await?;
+    let ten_wh = read_u32(ctx, ENERGY).await?;
+    debug!(watts, ten_wh, "read");
+    meter.power.publish(f64::from(watts));
+    meter.energy.publish(f64::from(ten_wh) * 10.0);
+    Ok(())
+}
+
+async fn read_u32(ctx: &mut Context, addr: u16) -> Result<u32, Box<dyn std::error::Error>> {
+    let words = ctx.read_holding_registers(addr, 2).await??;
+    decode_u32(&words).ok_or_else(|| format!("register {addr:#06x}: {words:?}").into())
+}
+
+/// Two registers, high word first.
+fn decode_u32(words: &[u16]) -> Option<u32> {
+    let [high, low] = *words else { return None };
+    Some((u32::from(high) << 16) | u32::from(low))
+}
+
+#[cfg(test)]
+mod tests {
+    use heinzel_sdk::mqtt::MemoryBroker;
+
+    use super::*;
+
+    #[test]
+    fn decodes_two_registers() {
+        assert_eq!(decode_u32(&[0x0001, 0x0002]), Some(0x0001_0002));
+        assert_eq!(decode_u32(&[1]), None);
+    }
+
+    /// The discovery: unique IDs and classes.
+    #[tokio::test]
+    async fn announces_the_meter() {
+        let broker = MemoryBroker::new();
+        let Running { handle, .. } = Meter::builder("energy-meter-heat-pump")
+            .name("Heat pump")
+            .start(Settings::memory(&broker).home_assistant())
+            .await
+            .unwrap();
+        let payload = broker
+            .retained("homeassistant/device/energy-meter-heat-pump/config")
+            .expect("discovery")
+            .payload;
+        let payload: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        for (entity, device_class, state_class, unit) in [
+            ("energy", "energy", "total_increasing", "Wh"),
+            ("power", "power", "measurement", "W"),
+        ] {
+            let component = &payload["components"][entity];
+            assert_eq!(
+                component["unique_id"],
+                format!("energy-meter-heat-pump_{entity}").as_str()
+            );
+            assert_eq!(component["device_class"], device_class);
+            assert_eq!(component["state_class"], state_class);
+            assert_eq!(component["unit_of_measurement"], unit);
+        }
+        handle.stop().await;
+    }
 }
