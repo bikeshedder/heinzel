@@ -1,0 +1,18 @@
+# heinzel-sml configuration. Copy it, e.g. to heinzel-sml.toml, and pass the
+# path as the only argument.
+
+# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+id = "energy-meter-main"
+name = "Main meter"
+# Announce the meter to Home Assistant (device discovery). Default: true.
+home_assistant = true
+
+[serial]
+device = "/dev/ttyUSB0"
+baud = 9600
+
+[mqtt]
+host = "localhost"
+client_id = "heinzel-sml"
+# username = "heinzel"
+# password = "secret"

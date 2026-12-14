@@ -847,10 +847,10 @@ dependencies = [
 name = "heinzel-sml"
 version = "0.1.0"
 dependencies = [
- "aws-lc-rs",
- "legacy-hass",
- "legacy-mqtt",
+ "clap",
+ "heinzel-sdk",
  "serde",
+ "serde_json",
  "sml-rs",
  "tokio",
  "tokio-serial",

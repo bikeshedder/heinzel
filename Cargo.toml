@@ -26,6 +26,7 @@ default-members = [
     "crates/heinzel-mqtt",
     "crates/heinzel-sdk",
     "crates/heinzel-sdk-macros",
+    "crates/heinzel-sml",
 ]
 
 [workspace.package]

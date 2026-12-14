@@ -1,192 +1,151 @@
-use std::fs;
+//! SML electricity meter integration: reads the meter's telegrams from an
+//! optical reading head and announces it as a heinzel device.
 
-use legacy_hass::{
-    discovery::announce,
-    models::{device_class::DeviceClass, state_class::StateClass, unit::UnitOfMeasurement},
-    state::publish_state,
-};
-use legacy_mqtt::client::MqttClient;
+use std::{fs, io, path::PathBuf};
+
+use clap::Parser;
+use heinzel_sdk::{Device, Running, Settings};
 use sml_rs::{
-    parser::{common::Value, complete},
+    parser::complete::{self, MessageBody},
     transport::Decoder,
     util::ArrayBuf,
 };
-use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, BufReader},
+    signal::unix::{SignalKind, signal},
+};
 use tokio_serial::SerialStream;
-use tracing::Level;
-use tracing_subscriber::FmtSubscriber;
+use tracing::{debug, error, info, warn};
+use tracing_subscriber::EnvFilter;
 
-use config::{Config, SerialConfig};
+use crate::{
+    config::Config,
+    meter::{Meter, reading},
+};
 
-pub mod config;
+mod config;
+mod meter;
 
-fn value_to_i64(value: &Value) -> Option<i64> {
-    match value {
-        Value::I8(v) => Some((*v).into()),
-        Value::I16(v) => Some((*v).into()),
-        Value::I32(v) => Some((*v).into()),
-        Value::I64(v) => Some(*v),
-        Value::U8(v) => Some((*v).into()),
-        Value::U16(v) => Some((*v).into()),
-        Value::U32(v) => Some((*v).into()),
-        Value::U64(v) => (*v).try_into().ok(),
-        _ => None,
+#[derive(Parser)]
+#[command(version, about)]
+struct Args {
+    /// The configuration file, see `config.example.toml`.
+    config_file: PathBuf,
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .init();
+
+    let args = Args::parse();
+    let config: Config = toml::from_str(&fs::read_to_string(&args.config_file)?)?;
+
+    info!(device = config.serial.device, "opening the reading head");
+    let serial = SerialStream::open(&tokio_serial::new(
+        &config.serial.device,
+        config.serial.baud,
+    ))?;
+
+    let builder = Meter::builder(config.id).name(config.name);
+    let mut settings = Settings::from(config.mqtt);
+    if config.home_assistant {
+        settings = settings.home_assistant();
+    }
+    // A meter has no commands; `_commands` only ends with the device.
+    let Running {
+        entities: meter,
+        commands: _commands,
+        handle,
+    } = builder.start(settings).await?;
+
+    let mut terminate = signal(SignalKind::terminate())?;
+    let result = tokio::select! {
+        result = read(serial, &meter) => result,
+        _ = tokio::signal::ctrl_c() => Ok(()),
+        _ = terminate.recv() => Ok(()),
+    };
+    // Publishes `offline`; the supervisor restarts the integration after an
+    // error.
+    handle.stop().await;
+    if let Err(err) = &result {
+        error!(%err, "stopped");
+    }
+    Ok(result?)
+}
+
+/// Decodes the telegrams from `input` and publishes their readings. Returns
+/// only when reading fails.
+async fn read(input: impl AsyncRead + Unpin, meter: &Meter) -> io::Result<()> {
+    let mut input = BufReader::new(input);
+    let mut decoder = Decoder::<ArrayBuf<2048>>::new();
+    loop {
+        let byte = input.read_u8().await?;
+        let telegram = match decoder.push_byte(byte) {
+            Ok(None) => continue,
+            Ok(Some(telegram)) => telegram,
+            Err(err) => {
+                warn!(?err, "invalid telegram");
+                continue;
+            }
+        };
+        let file = match complete::parse(telegram) {
+            Ok(file) => file,
+            Err(err) => {
+                warn!(?err, "cannot parse telegram");
+                continue;
+            }
+        };
+        for message in &file.messages {
+            let MessageBody::GetListResponse(list) = &message.message_body else {
+                continue;
+            };
+            for entry in &list.val_list {
+                match reading(entry) {
+                    Ok(Some(reading)) => {
+                        debug!(?reading);
+                        meter.publish(reading);
+                    }
+                    Ok(None) => {}
+                    Err(entry) => warn!(?entry, "unsupported value"),
+                }
+            }
+        }
     }
 }
 
-pub(crate) fn uart_ir_sensor_data_stream(config: SerialConfig) -> impl AsyncRead {
-    let ttys_location = config.device;
-    let serial = tokio_serial::new(ttys_location, config.baud);
-    SerialStream::open(&serial).unwrap()
-}
+#[cfg(test)]
+mod tests {
+    use heinzel_sdk::mqtt::MemoryBroker;
 
-#[tokio::main(worker_threads = 2)]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let subscriber = FmtSubscriber::builder()
-        .with_max_level(Level::INFO)
-        .finish();
+    use super::*;
 
-    tracing::subscriber::set_global_default(subscriber).expect("setting default subscriber failed");
-
-    let data = fs::read("heinzel-sml.toml").expect("Could not read config.toml");
-    let data = String::from_utf8(data).expect("Config file contains non-utf8 characters");
-    let cfg: Config = toml::from_str(&data).expect("Error in config file");
-
-    let mqtt = MqttClient::new(&cfg.mqtt);
-
-    let hass_wh = legacy_hass::models::sensor::Sensor::builder()
-        .name(format!("{} Verbrauch", cfg.hass.name))
-        .default_entity_id(format!("{}_{}", cfg.hass.object_id, "wh"))
-        .state_topic(format!("nrg/energy-meter/{}/{}", cfg.hass.object_id, "wh"))
-        .unique_id(format!("{}.{}", cfg.hass.object_id, "wh"))
-        .device_class(DeviceClass::Energy)
-        .state_class(StateClass::TotalIncreasing)
-        .unit_of_measurement(UnitOfMeasurement::WattHours)
-        .icon("mdi:transmission-tower-import")
-        .build()
-        .unwrap();
-
-    let hass_wh_return = legacy_hass::models::sensor::Sensor::builder()
-        .name(format!("{} Einspeisung", cfg.hass.name))
-        .default_entity_id(format!("{}_{}", cfg.hass.object_id, "wh_return"))
-        .state_topic(format!(
-            "nrg/energy-meter/{}/{}",
-            cfg.hass.object_id, "wh_return"
-        ))
-        .unique_id(format!("{}.{}", cfg.hass.object_id, "wh_return"))
-        .device_class(DeviceClass::Energy)
-        .state_class(StateClass::TotalIncreasing)
-        .unit_of_measurement(UnitOfMeasurement::WattHours)
-        .icon("mdi:transmission-tower-export")
-        .build()
-        .unwrap();
-
-    let hass_w = legacy_hass::models::sensor::Sensor::builder()
-        .name(format!("{} Leistung", cfg.hass.name))
-        .default_entity_id(format!("{}_{}", cfg.hass.object_id, "w"))
-        .state_topic(format!("nrg/energy-meter/{}/{}", cfg.hass.object_id, "w"))
-        .device_class(DeviceClass::Power)
-        .unique_id(format!("{}.{}", cfg.hass.object_id, "w"))
-        .unit_of_measurement(UnitOfMeasurement::Watt)
-        .icon("mdi:home-lightning-bolt-outline")
-        .build()
-        .unwrap();
-
-    announce(&mqtt, &cfg.hass, &cfg.hass.object_id, &hass_wh).await?;
-    announce(&mqtt, &cfg.hass, &cfg.hass.object_id, &hass_wh_return).await?;
-    announce(&mqtt, &cfg.hass, &cfg.hass.object_id, &hass_w).await?;
-
-    let uart = uart_ir_sensor_data_stream(cfg.serial);
-    let mut reader = BufReader::new(uart);
-    let mut decoder = Decoder::<ArrayBuf<2048>>::new();
-
-    loop {
-        let byte = reader.read_u8().await?;
-        match decoder.push_byte(byte) {
-            Ok(None) => {}
-            Ok(Some(decoded)) => {
-                let Ok(file) = complete::parse(decoded) else {
-                    println!("Parsing failed");
-                    continue;
-                };
-                for m in file.messages {
-                    let complete::MessageBody::GetListResponse(lst) = m.message_body else {
-                        continue;
-                    };
-                    let mut w: Option<i64> = None;
-                    let mut wh: Option<f64> = None;
-                    let mut wh_return: Option<f64> = None;
-                    for val in &lst.val_list {
-                        match val.obj_name[2..2 + 3] {
-                            [16, 7, 0] => {
-                                match value_to_i64(&val.value) {
-                                    Some(wv) => w = Some(wv),
-                                    None => {
-                                        eprintln!(
-                                            "Unsupported power value {:?} for OBIS {:?}",
-                                            val.value, val.obj_name
-                                        );
-                                    }
-                                }
-                            }
-                            [1, 8, 0] => {
-                                match value_to_i64(&val.value) {
-                                    Some(whv) => {
-                                        wh = Some(
-                                            (whv as f64)
-                                                * 10f64.powi(val.scaler.unwrap_or(0).into()),
-                                        );
-                                    }
-                                    None => {
-                                        eprintln!(
-                                            "Unsupported import energy value {:?} for OBIS {:?}",
-                                            val.value, val.obj_name
-                                        );
-                                    }
-                                }
-                            }
-                            [2, 8, 0] => {
-                                match value_to_i64(&val.value) {
-                                    Some(whv) => {
-                                        wh_return = Some(
-                                            (whv as f64)
-                                                * 10f64.powi(val.scaler.unwrap_or(0).into()),
-                                        );
-                                    }
-                                    None => {
-                                        eprintln!(
-                                            "Unsupported export energy value {:?} for OBIS {:?}",
-                                            val.value, val.obj_name
-                                        );
-                                    }
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                    println!(
-                        "[<- {:.4?} kWh] [-> {:.4?} kWh] [{} W]",
-                        wh.unwrap_or(0f64) / 1000f64,
-                        wh_return.unwrap_or(0f64) / 1000f64,
-                        w.unwrap_or(0)
-                    );
-
-                    if let Some(wh) = wh {
-                        publish_state(&mqtt, &hass_wh, wh).await.unwrap();
-                    }
-                    if let Some(wh_return) = wh_return {
-                        publish_state(&mqtt, &hass_wh_return, wh_return)
-                            .await
-                            .unwrap();
-                    }
-                    if let Some(w) = w {
-                        publish_state(&mqtt, &hass_w, w).await.unwrap();
-                    }
-                }
-            }
-            Err(e) => {
-                println!("Unexpected error: {:?}", e);
-            }
-        }
+    /// Decodes a real telegram and publishes its readings.
+    #[tokio::test]
+    async fn publishes_the_readings_of_a_telegram() {
+        let broker = MemoryBroker::new();
+        let Running {
+            entities: meter,
+            handle,
+            ..
+        } = Meter::builder("meter")
+            .start(Settings::memory(&broker))
+            .await
+            .unwrap();
+        let telegram: &[u8] = include_bytes!("../tests/fixtures/sml-rs-sample.bin");
+        let err = read(telegram, &meter).await.unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        let value = |entity: &str| {
+            broker
+                .retained(&format!("meter/{entity}"))
+                .map(|message| String::from_utf8_lossy(&message.payload).into_owned())
+        };
+        assert_eq!(value("energy-import").as_deref(), Some("8189594.9"));
+        assert_eq!(value("power").as_deref(), Some("613"));
+        // This meter sends no 2.8.0.
+        assert_eq!(value("energy-export"), None);
+        handle.stop().await;
     }
 }
