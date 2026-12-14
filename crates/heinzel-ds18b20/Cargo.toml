@@ -1,19 +1,25 @@
 [package]
 name = "heinzel-ds18b20"
 version = "0.1.0"
-edition = "2021"
+edition.workspace = true
+rust-version.workspace = true
+description = "DS18B20 1-Wire thermometer integration for heinzel, via the Linux w1 driver."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = false
 
 [dependencies]
-legacy-hass = { path = "../legacy-hass" }
-legacy-mqtt = { path = "../legacy-mqtt" }
-serde = { version = "1.0.217", features = ["derive"] }
-serde_with = { version = "3.12.0", features = ["hex"] }
+clap = { version = "4", features = ["derive"] }
+heinzel-sdk = { path = "../heinzel-sdk" }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["fs", "macros", "rt", "signal", "time"] }
 toml = "0.9"
-tracing = "0.1.40"
-tracing-subscriber = "0.3.18"
-tokio = { version = "1.33.0", features = [
-    "fs",
-    "macros",
-    "rt-multi-thread",
-    "time",
-] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+strip = true

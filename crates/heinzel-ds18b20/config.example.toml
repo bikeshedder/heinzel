@@ -1,0 +1,31 @@
+# heinzel-ds18b20 configuration. Copy it, e.g. to heinzel-ds18b20.toml, and
+# pass the path as the only argument.
+
+# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+id = "ds18b20"
+name = "DS18B20"
+# Announce the sensors to Home Assistant (device discovery). Default: true.
+home_assistant = true
+
+[w1]
+# Seconds between two readings.
+interval = 30
+master = "w1_bus_master1"
+
+[mqtt]
+host = "localhost"
+client_id = "heinzel-ds18b20"
+# username = "heinzel"
+# password = "secret"
+
+# One table per sensor: the serial number from /sys/bus/w1/devices/28-<serial>
+# and a name. The entity ID (topic `<id>/<entity ID>`) is the serial number
+# unless set with `id`.
+[[sensors]]
+serial = "00000ff854d3"
+name = "Flow"
+
+[[sensors]]
+serial = "00000ff8e614"
+name = "Return"
+id = "return"
