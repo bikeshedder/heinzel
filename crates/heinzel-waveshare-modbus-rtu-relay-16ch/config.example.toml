@@ -1,0 +1,35 @@
+# heinzel-waveshare-modbus-rtu-relay-16ch configuration. Copy it, e.g. to
+# heinzel-waveshare-modbus-rtu-relay-16ch.toml, and pass the path as the only
+# argument.
+
+# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+id = "relays"
+name = "Relays"
+# Announce the relays to Home Assistant (device discovery). Default: true.
+home_assistant = true
+
+[modbus]
+device = "/dev/ttyACM0"
+baud = 9600
+unit = 1
+# Seconds between two readings of the relay states. Default: 1.
+poll_interval = 1
+
+[mqtt]
+host = "localhost"
+client_id = "heinzel-waveshare-modbus-rtu-relay-16ch"
+# username = "heinzel"
+# password = "secret"
+
+# One table per relay to announce: its channel (1 to 16) and a name. The
+# entity ID (topic `<id>/<entity ID>`) is `relay-<channel>` unless set with
+# `id`. Without any table, all 16 relays are announced as "Relay 1" to
+# "Relay 16".
+[[relays]]
+channel = 1
+name = "Garden pump"
+id = "garden-pump"
+
+[[relays]]
+channel = 2
+name = "Outdoor lights"

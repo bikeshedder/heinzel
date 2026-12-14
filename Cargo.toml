@@ -30,6 +30,7 @@ default-members = [
     "crates/heinzel-sdk-macros",
     "crates/heinzel-sml",
     "crates/heinzel-sunspec",
+    "crates/heinzel-waveshare-modbus-rtu-relay-16ch",
 ]
 
 [workspace.package]

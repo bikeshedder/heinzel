@@ -710,10 +710,16 @@ dependencies = [
 name = "heinzel-waveshare-modbus-rtu-relay-16ch"
 version = "0.1.0"
 dependencies = [
- "itertools",
+ "clap",
+ "heinzel-sdk",
+ "serde",
+ "serde_json",
  "tokio",
  "tokio-modbus",
  "tokio-serial",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
