@@ -1,0 +1,38 @@
+# heinzel-timescaledb configuration. Copy it, e.g. to heinzel-timescaledb.toml,
+# and pass the path as the only argument.
+
+# Time zone of the daily and hourly aggregates.
+timezone = "Europe/Berlin"
+
+# Without `host`, the local socket in /var/run/postgresql is used. `url`
+# takes a connection string; the other keys override its parts.
+[postgresql]
+host = "localhost"
+port = 5432
+user = "heinzel"
+# password = "secret"
+dbname = "heinzel"
+
+[mqtt]
+host = "localhost"
+client_id = "heinzel-timescaledb"
+# username = "heinzel"
+# password = "secret"
+
+# One table per series: `[series.<table>]` with the topic whose values it
+# records. Table names: lowercase letters, digits and underscores.
+# `aggregate` adds continuous aggregates of a counter's daily and hourly
+# increase: the views `<table>_day_by_day` and `<table>_hour_by_hour`.
+[series.energy_meter_main_energy_import]
+topic = "energy-meter-main/energy-import"
+aggregate = { day = true, hour = true }
+
+[series.energy_meter_main_power]
+topic = "energy-meter-main/power"
+
+[series.solar_inverter_energy]
+topic = "solar-inverter/energy"
+aggregate = { day = true }
+
+[series.solar_inverter_power]
+topic = "solar-inverter/power"
