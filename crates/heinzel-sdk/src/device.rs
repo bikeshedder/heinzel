@@ -416,13 +416,13 @@ impl<D: Device> DeviceBuilder<D> {
             .count();
         let (tx, rx) = mpsc::channel(COMMAND_CAPACITY + restoring);
         let shared = Arc::new(Shared {
-            client,
+            client: client.clone(),
             commands: (!routes.is_empty()).then_some(tx),
             routes,
             nodes,
             restore_timeout,
             hass,
-            drops: Arc::new(DropLog::new(root_id)),
+            drops: Arc::new(DropLog::new(root_id, client)),
             retry: Arc::new(Notify::new()),
         });
         for node in &shared.nodes {

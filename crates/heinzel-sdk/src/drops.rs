@@ -3,24 +3,28 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use heinzel_mqtt::{Client, ConnectionState};
 use tracing::{debug, info, warn};
 
 use crate::id::Id;
 
 /// Counts the values a device tree couldn't hand to the MQTT client. The
 /// first drop after a success logs a warning, every drop is counted, and the
-/// next success logs how many were dropped.
+/// next success while connected logs how many were dropped: while
+/// disconnected, the client queues a few values, which doesn't end the outage.
 #[derive(Debug)]
 pub(crate) struct DropLog {
     device: Id,
+    client: Client,
     dropping: AtomicBool,
     dropped: AtomicU64,
 }
 
 impl DropLog {
-    pub fn new(device: Id) -> Self {
+    pub fn new(device: Id, client: Client) -> Self {
         Self {
             device,
+            client,
             dropping: AtomicBool::new(false),
             dropped: AtomicU64::new(0),
         }
@@ -39,6 +43,11 @@ impl DropLog {
 
     /// A value was handed to the client.
     pub fn sent(&self) {
+        if !self.dropping.load(Ordering::Acquire)
+            || self.client.state() != ConnectionState::Connected
+        {
+            return;
+        }
         if let Some(dropped) = self.record_success() {
             info!(device = %self.device, "publishing resumed, {dropped} values were dropped");
         }
@@ -64,9 +73,11 @@ impl DropLog {
 mod tests {
     use super::*;
 
-    #[test]
-    fn one_line_per_outage() {
-        let log = DropLog::new(Id::new("dev").unwrap());
+    #[tokio::test]
+    async fn one_line_per_outage() {
+        let client =
+            heinzel_mqtt::MemoryBroker::new().connect(&heinzel_mqtt::Options::new("dev", ""));
+        let log = DropLog::new(Id::new("dev").unwrap(), client);
         assert_eq!(log.record_success(), None, "nothing dropped yet");
         assert!(log.record_drop(), "the first drop is logged");
         assert!(!log.record_drop(), "the second isn't");

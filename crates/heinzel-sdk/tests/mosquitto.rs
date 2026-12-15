@@ -227,11 +227,6 @@ async fn wait_for_retained(observer: &Client, sensors: usize, value: &str) {
     within(async {
         loop {
             let retained = retained_values(observer, "lamp").await;
-            eprintln!(
-                "DEBUG {} {:?}",
-                retained.len(),
-                retained.get("lamp/state/s0")
-            );
             if (0..sensors).all(|i| {
                 retained
                     .get(&format!("lamp/state/s{i}"))
