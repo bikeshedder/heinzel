@@ -205,7 +205,7 @@ struct Shared<C> {
     /// `None` without controls and buttons, so that `Commands` ends.
     commands: Option<mpsc::Sender<C>>,
     restore_timeout: Duration,
-    hass_prefix: Option<String>,
+    hass: Option<crate::settings::HomeAssistant>,
 }
 
 impl<C> Shared<C> {
@@ -366,7 +366,7 @@ impl<D: Device> DeviceBuilder<D> {
             mut options,
             connect,
             restore_timeout,
-            hass_prefix,
+            hass,
         } = settings.into();
         let (definition, device) = self.into_parts();
         let mut nodes = Vec::new();
@@ -413,7 +413,7 @@ impl<D: Device> DeviceBuilder<D> {
             routes,
             nodes,
             restore_timeout,
-            hass_prefix,
+            hass,
         });
         for node in &shared.nodes {
             for entity in node.entities.iter().filter(|e| !e.restore_pending()) {
@@ -443,11 +443,11 @@ impl<D: Device> DeviceBuilder<D> {
                     .await?,
             ),
         };
-        let hass_status = match shared.hass_prefix {
-            Some(_) => Some(
+        let hass_status = match &shared.hass {
+            Some(hass) => Some(
                 shared
                     .client
-                    .subscribe(heinzel_hass::discovery::STATUS_TOPIC, QoS::AtLeastOnce)
+                    .subscribe(&*hass.status_topic, QoS::AtLeastOnce)
                     .await?,
             ),
             None => None,
@@ -749,11 +749,12 @@ impl<C: Send + 'static> Shared<C> {
     }
 
     async fn announce_to_hass(&self) -> Result<(), heinzel_mqtt::Error> {
-        let Some(prefix) = &self.hass_prefix else {
+        let Some(hass) = &self.hass else {
             return Ok(());
         };
         for node in &self.nodes {
-            let (topic, payload) = crate::discovery::discovery(prefix, node, self.root());
+            let (topic, payload) =
+                crate::discovery::discovery(&hass.discovery_prefix, node, self.root());
             self.client
                 .publish(topic, payload, QoS::AtLeastOnce, true)
                 .await?;

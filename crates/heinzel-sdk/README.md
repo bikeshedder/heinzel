@@ -280,6 +280,11 @@ Assistant comes online. Names, units, classes and categories of entities and
 the `Info` of devices go there. `.hass(|component| …)` on an entity adjusts
 the generated component.
 
+`.home_assistant()` uses Home Assistant's defaults: the discovery prefix
+`homeassistant` and its birth message on `homeassistant/status`. For an MQTT
+integration configured otherwise, `.home_assistant_with(prefix,
+status_topic)` sets both; they are separate settings in Home Assistant.
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or

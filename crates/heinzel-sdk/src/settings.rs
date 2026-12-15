@@ -25,7 +25,7 @@ pub struct Settings {
     pub(crate) options: Options,
     pub(crate) connect: Connect,
     pub(crate) restore_timeout: Duration,
-    pub(crate) hass_prefix: Option<String>,
+    pub(crate) hass: Option<HomeAssistant>,
 }
 
 impl Settings {
@@ -66,11 +66,38 @@ impl Settings {
 
     /// Also announces the device and its children to Home Assistant (MQTT
     /// device discovery), on start, after every reconnect and whenever Home
-    /// Assistant comes online.
-    pub fn home_assistant(mut self) -> Self {
-        self.hass_prefix = Some(heinzel_hass::discovery::DEFAULT_PREFIX.to_owned());
+    /// Assistant comes online. With Home Assistant's defaults: the discovery
+    /// prefix `homeassistant` and the birth message on
+    /// `homeassistant/status`.
+    pub fn home_assistant(self) -> Self {
+        self.home_assistant_with(
+            heinzel_hass::discovery::DEFAULT_PREFIX,
+            heinzel_hass::discovery::STATUS_TOPIC,
+        )
+    }
+
+    /// Like [`home_assistant`](Self::home_assistant), for a Home Assistant
+    /// whose MQTT integration is configured differently: its discovery
+    /// prefix and the topic of its birth message. They are separate settings
+    /// in Home Assistant; changing the prefix doesn't move the birth message.
+    pub fn home_assistant_with(
+        mut self,
+        discovery_prefix: impl Into<String>,
+        status_topic: impl Into<String>,
+    ) -> Self {
+        self.hass = Some(HomeAssistant {
+            discovery_prefix: discovery_prefix.into(),
+            status_topic: status_topic.into(),
+        });
         self
     }
+}
+
+/// Where Home Assistant expects the discovery and announces itself.
+#[derive(Clone, Debug)]
+pub(crate) struct HomeAssistant {
+    pub discovery_prefix: String,
+    pub status_topic: String,
 }
 
 /// Connects with `options`. An empty client ID becomes the device's ID.
@@ -80,7 +107,7 @@ impl From<Options> for Settings {
             options,
             connect: Box::new(Client::connect),
             restore_timeout: DEFAULT_RESTORE_TIMEOUT,
-            hass_prefix: None,
+            hass: None,
         }
     }
 }
@@ -92,7 +119,7 @@ impl fmt::Debug for Settings {
             .field("host", &self.options.host)
             .field("port", &self.options.port)
             .field("restore_timeout", &self.restore_timeout);
-        debug.field("hass_prefix", &self.hass_prefix);
+        debug.field("hass", &self.hass);
         // The options may hold credentials.
         debug.finish_non_exhaustive()
     }

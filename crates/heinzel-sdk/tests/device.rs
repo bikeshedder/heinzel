@@ -853,4 +853,27 @@ mod hass {
         settle().await;
         assert!(retained(&broker, topic).is_some());
     }
+
+    #[tokio::test]
+    async fn custom_discovery_prefix_and_status_topic() {
+        let broker = MemoryBroker::new();
+        let mut builder = Dev::builder("lamp");
+        builder.control("on", Cmd::Enabled);
+        let _running = builder
+            .start(settings(&broker).home_assistant_with("ha", "ha/birth"))
+            .await
+            .unwrap();
+        let topic = "ha/device/lamp/config";
+        assert!(retained(&broker, topic).is_some());
+        assert_eq!(retained(&broker, "homeassistant/device/lamp/config"), None);
+        send(&broker, &[(topic, "")], true).await;
+
+        send(&broker, &[("homeassistant/status", "online")], false).await;
+        settle().await;
+        assert_eq!(retained(&broker, topic), None);
+
+        send(&broker, &[("ha/birth", "online")], false).await;
+        settle().await;
+        assert!(retained(&broker, topic).is_some());
+    }
 }
