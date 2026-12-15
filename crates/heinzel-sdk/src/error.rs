@@ -9,6 +9,10 @@ pub enum Error {
     /// Two devices (a device and its children) have the same ID.
     #[error("duplicate device ID {0:?}")]
     DuplicateDevice(String),
+    /// Two devices of the tree have the same full key, e.g. two children of
+    /// a device with the same key.
+    #[error("duplicate device key {0:?}")]
+    DuplicateDeviceKey(String),
     /// Two entities of a device have the same ID.
     #[error("duplicate entity ID {entity:?} in device {device:?}")]
     DuplicateEntity {

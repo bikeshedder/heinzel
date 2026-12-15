@@ -718,10 +718,7 @@ async fn ids_are_used_unchanged() {
         component["default_entity_id"],
         "sensor.thermagate_hg1_energy_hp_total"
     );
-    assert_eq!(
-        payload["device"]["identifiers"],
-        json!(["heinzel_thermagate_hg1"])
-    );
+    assert_eq!(payload["device"]["identifiers"], json!(["thermagate_hg1"]));
 }
 
 #[tokio::test]
@@ -805,7 +802,7 @@ mod hass {
             &retained(&broker, "homeassistant/device/wallbox/config").unwrap(),
         )
         .unwrap();
-        assert_eq!(payload["device"]["identifiers"], json!(["heinzel_wallbox"]));
+        assert_eq!(payload["device"]["identifiers"], json!(["wallbox"]));
         assert_eq!(payload["origin"]["name"], "heinzel");
         assert_eq!(
             payload["availability"],
@@ -882,11 +879,8 @@ mod hass {
             &retained(&broker, "homeassistant/device/gateway_hc1/config").unwrap(),
         )
         .unwrap();
-        assert_eq!(
-            payload["device"]["identifiers"],
-            json!(["heinzel_gateway_hc1"])
-        );
-        assert_eq!(payload["device"]["via_device"], "heinzel_gateway");
+        assert_eq!(payload["device"]["identifiers"], json!(["gateway_hc1"]));
+        assert_eq!(payload["device"]["via_device"], "gateway");
         assert_eq!(payload["availability"][0]["topic"], "gateway/availability");
         assert_eq!(
             payload["components"]["flow"]["state_topic"],
@@ -896,7 +890,7 @@ mod hass {
             &retained(&broker, "homeassistant/device/gateway_hc1_valve/config").unwrap(),
         )
         .unwrap();
-        assert_eq!(valve["device"]["via_device"], "heinzel_gateway_hc1");
+        assert_eq!(valve["device"]["via_device"], "gateway_hc1");
     }
 
     #[tokio::test]
@@ -1166,10 +1160,10 @@ mod runtime {
                 .map(|payload| serde_json::from_str::<Json>(&payload).unwrap())
         };
         let hc2 = discovery("gateway_hc2").unwrap();
-        assert_eq!(hc2["device"]["via_device"], "heinzel_gateway");
+        assert_eq!(hc2["device"]["via_device"], "gateway");
         assert_eq!(keys(&hc2["components"]), ["flow", "reset"]);
         let valve = discovery("gateway_hc2_valve").unwrap();
-        assert_eq!(valve["device"]["via_device"], "heinzel_gateway_hc2");
+        assert_eq!(valve["device"]["via_device"], "gateway_hc2");
         assert_eq!(
             retained(&broker, "gateway/state/hc2/valve/position").unwrap(),
             "40"
@@ -1300,5 +1294,205 @@ mod runtime {
         let gateway: Json = serde_json::from_str(&retained(&broker, topics[0]).unwrap()).unwrap();
         assert_eq!(keys(&gateway["components"]), ["added", "connected"]);
         assert_eq!(retained(&broker, topics[1]), None);
+    }
+}
+
+/// Keys: the Home Assistant identity, independent of the IDs.
+mod keys {
+    use super::*;
+
+    async fn start<D: Device>(
+        builder: DeviceBuilder<D>,
+        broker: &MemoryBroker,
+    ) -> Result<Running<D>, Error> {
+        builder.start(settings(broker).home_assistant()).await
+    }
+
+    fn discovery(broker: &MemoryBroker, device: &str) -> Json {
+        let topic = format!("homeassistant/device/{device}/config");
+        serde_json::from_str(&retained(broker, &topic).unwrap()).unwrap()
+    }
+
+    /// The thermagate tree: heat generator `hg1` at address `0180` with
+    /// parameter `011b`, called `entity`.
+    fn thermagate(device: &str, entity: &str) -> (DeviceBuilder<Dev>, Sensor<u8>) {
+        let mut gateway = Dev::builder("thermagate");
+        let mut hg1 = Dev::builder(device).key("0180");
+        let day = hg1.sensor(entity).key("011b").into();
+        gateway.child(hg1);
+        (gateway, day)
+    }
+
+    #[tokio::test]
+    async fn keys_decide_the_home_assistant_identity() {
+        let broker = MemoryBroker::new();
+        let (gateway, day) = thermagate("hg1", "holiday_begin_day");
+        let _running = start(gateway, &broker).await.unwrap();
+        day.publish(24);
+
+        let payload = discovery(&broker, "thermagate_0180");
+        assert_eq!(payload["device"]["identifiers"], json!(["thermagate_0180"]));
+        assert_eq!(payload["device"]["via_device"], "thermagate");
+        let component = &payload["components"]["011b"];
+        assert_eq!(component["unique_id"], "thermagate_0180_011b");
+        assert_eq!(
+            component["default_entity_id"],
+            "sensor.thermagate_hg1_holiday_begin_day"
+        );
+        assert_eq!(
+            component["state_topic"],
+            "thermagate/state/hg1/holiday_begin_day"
+        );
+        assert_eq!(
+            retained(&broker, "thermagate/state/hg1/holiday_begin_day").unwrap(),
+            "24"
+        );
+        assert_eq!(
+            discovery(&broker, "thermagate")["device"]["identifiers"],
+            json!(["thermagate"])
+        );
+    }
+
+    #[tokio::test]
+    async fn renamed_devices_and_entities_keep_their_identity() {
+        let broker = MemoryBroker::new();
+        let (gateway, _) = thermagate("hg1", "vacation_begin_day");
+        let Running { handle, .. } = start(gateway, &broker).await.unwrap();
+        handle.stop().await;
+
+        let (gateway, _) = thermagate("heat_generator", "holiday_begin_day");
+        let _running = start(gateway, &broker).await.unwrap();
+        let payload = discovery(&broker, "thermagate_0180");
+        assert_eq!(keys(&payload["components"]), ["011b"]);
+        let component = &payload["components"]["011b"];
+        assert_eq!(component["unique_id"], "thermagate_0180_011b");
+        assert_eq!(
+            component["state_topic"],
+            "thermagate/state/heat_generator/holiday_begin_day"
+        );
+    }
+
+    fn keys(components: &Json) -> Vec<&str> {
+        components
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn overridden_default_entity_ids_win() {
+        let broker = MemoryBroker::new();
+        let mut gateway = Dev::builder("thermagate");
+        gateway
+            .sensor::<f64>("outside_temperature")
+            .key("0c0f")
+            .default_entity_id("sensor.altherma_outside_temp");
+        let _running = start(gateway, &broker).await.unwrap();
+        let component = &discovery(&broker, "thermagate")["components"]["0c0f"];
+        assert_eq!(component["unique_id"], "thermagate_0c0f");
+        assert_eq!(
+            component["default_entity_id"],
+            "sensor.altherma_outside_temp"
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_duplicate_and_invalid_keys() {
+        let broker = MemoryBroker::new();
+
+        let mut gateway = Dev::builder("thermagate");
+        gateway.sensor::<f64>("a").key("0180");
+        gateway.sensor::<f64>("b").key("0180");
+        let started = start(gateway, &broker).await;
+        assert!(
+            matches!(started, Err(Error::InvalidEntity { .. })),
+            "{started:?}"
+        );
+
+        // A key may not equal another entity's ID, which is its key.
+        let mut gateway = Dev::builder("thermagate");
+        gateway.sensor::<f64>("a");
+        gateway.sensor::<f64>("b").key("a");
+        let started = start(gateway, &broker).await;
+        assert!(
+            matches!(started, Err(Error::InvalidEntity { .. })),
+            "{started:?}"
+        );
+
+        let mut gateway = Dev::builder("thermagate");
+        gateway.child(Dev::builder("hg1").key("0180"));
+        gateway.child(Dev::builder("hg2").key("0180"));
+        let started = start(gateway, &broker).await;
+        assert!(
+            matches!(started, Err(Error::DuplicateDeviceKey(ref key)) if key == "thermagate_0180"),
+            "{started:?}"
+        );
+
+        for key in ["0X180", "_a", "a__b", ""] {
+            let mut gateway = Dev::builder("thermagate");
+            gateway.sensor::<f64>("a").key(key);
+            let started = start(gateway, &broker).await;
+            assert!(
+                matches!(started, Err(Error::InvalidId(_))),
+                "{key}: {started:?}"
+            );
+
+            let mut gateway = Dev::builder("thermagate");
+            gateway.child(Dev::builder("hg1").key(key));
+            let started = start(gateway, &broker).await;
+            assert!(
+                matches!(started, Err(Error::InvalidId(_))),
+                "{key}: {started:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn rejects_duplicate_keys_at_runtime() {
+        let broker = MemoryBroker::new();
+        let (gateway, _) = thermagate("hg1", "holiday_begin_day");
+        let Running { handle, .. } = start(gateway, &broker).await.unwrap();
+
+        let added = handle
+            .add_entities("thermagate_hg1", |set| {
+                set.sensor::<f64>("other_day").key("011b");
+            })
+            .await;
+        assert!(
+            matches!(added, Err(Error::InvalidEntity { .. })),
+            "{added:?}"
+        );
+        let added = handle
+            .add_child("thermagate", Dev::builder("hg2").key("0180"))
+            .await;
+        assert!(
+            matches!(added, Err(Error::DuplicateDeviceKey(_))),
+            "{added:?}"
+        );
+        let added = handle
+            .add_child("thermagate", Dev::builder("hg2").key("0X181"))
+            .await;
+        assert!(matches!(added, Err(Error::InvalidId(_))), "{added:?}");
+
+        // Nothing was added.
+        handle
+            .add_entities("thermagate_hg1", |set| {
+                set.sensor::<f64>("other_day").key("011c");
+            })
+            .await
+            .unwrap();
+        handle
+            .add_child("thermagate", Dev::builder("hg2").key("0181"))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let hg1 = discovery(&broker, "thermagate_0180");
+        assert_eq!(keys(&hg1["components"]), ["011b", "011c"]);
+        assert_eq!(
+            discovery(&broker, "thermagate_0181")["device"]["via_device"],
+            "thermagate"
+        );
     }
 }

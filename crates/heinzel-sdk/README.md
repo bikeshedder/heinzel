@@ -118,17 +118,30 @@ unit struct for a device whose entities are all known only at runtime.
   the `entities` (the struct), the `commands` and the `handle` to change
   and stop the device. Dropping the handle doesn't stop it.
 
-## IDs
+## IDs and keys
 
 Device and entity IDs are lowercase letters, digits and single
-underscores (`keba_garage`, `active_power`). An ID is used unchanged
-everywhere: in the topics, and in Home Assistant's unique IDs and entity
-IDs, which allow nothing else.
+underscores (`keba_garage`, `active_power`). An ID is used unchanged in
+the topics and in Home Assistant's entity IDs, which allow nothing else.
 
-Generated IDs join IDs with `_`. Child `hg1` of `thermagate` is
-`thermagate_hg1`. The unique ID of its entity `pressure` is
-`thermagate_hg1_pressure`, and so is its default entity ID
-(`sensor.thermagate_hg1_pressure`). Choose names that can't collide that
+Home Assistant's identity of a device or entity comes from its **key**,
+which is its ID unless set with `.key(…)` on the device or entity builder.
+Keys follow the rules of IDs. A key gives a stable identity to something
+whose name may change, e.g. a fixed bus address or parameter number: the ID
+can then be renamed, and Home Assistant keeps the entity with its history.
+
+| | Built from | Example |
+|---|---|---|
+| Topics | IDs | `thermagate/state/hg1/holiday_begin_day` |
+| Default entity ID | IDs | `sensor.thermagate_hg1_holiday_begin_day` |
+| Device identifier, discovery topic | keys | `thermagate_0180` |
+| Unique ID | keys | `thermagate_0180_011b` |
+
+Generated IDs join IDs or keys with `_`. Child `hg1` of `thermagate` is
+`thermagate_hg1`. Without keys, the unique ID of its entity `pressure` is
+`thermagate_hg1_pressure`, and so is the object ID of its default entity ID
+(`sensor.thermagate_hg1_pressure`). Keys can't repeat within a device, nor
+among the children of a device. Choose names that can't collide that
 way: if child `hg1` has an entity `pressure`, its parent must not have an
 entity `hg1_pressure`. `start` warns about such collisions within a device
 and its children, but it can't see other devices: a separate device
@@ -317,6 +330,10 @@ the `Info` of devices go there. `.hass(|component| …)` on an entity adjusts
 the generated component. `.default_entity_id("sensor.old_name")` keeps an
 existing entity ID, and with it the history, when migrating from another
 integration; the unique ID stays heinzel's.
+
+Device identifiers have no prefix (`thermagate_0180`), like the unique IDs:
+the root ID already sets them apart, and a library name in Home
+Assistant's data would turn a rename of the library into new devices.
 
 `.home_assistant()` uses Home Assistant's defaults: the discovery prefix
 `homeassistant` and its birth message on `homeassistant/status`. For an MQTT

@@ -65,6 +65,8 @@ pub(crate) struct Spec {
     pub hass: Option<HassHook>,
     /// Replaces the generated default entity ID, `platform.object_id`.
     pub default_entity_id: Option<String>,
+    /// The Home Assistant key: decides the unique ID instead of the ID.
+    pub key: Option<String>,
 }
 
 impl Spec {
@@ -82,6 +84,7 @@ impl Spec {
             step: None,
             hass: None,
             default_entity_id: None,
+            key: None,
         }
     }
 
@@ -403,6 +406,9 @@ pub(crate) trait AnyEntity: Send + Sync {
     /// Freezes the configuration and checks it; `spec` works from now on.
     fn freeze(&self) -> Result<(), String>;
     fn spec(&self) -> &Spec;
+    /// The key: decides the Home Assistant identity; the ID if not set.
+    /// Frozen.
+    fn key(&self) -> &str;
     /// The current value as payload, empty for unknown; `None` if never
     /// published or while it waits for the broker.
     fn payload(&self) -> Option<String>;
@@ -448,6 +454,10 @@ impl<T: Value> AnyEntity for Entity<T> {
 
     fn spec(&self) -> &Spec {
         self.spec.get().expect("entity not frozen")
+    }
+
+    fn key(&self) -> &str {
+        self.spec().key.as_deref().unwrap_or(&self.id)
     }
 
     fn payload(&self) -> Option<String> {
@@ -810,12 +820,22 @@ impl<H: Handle> EntityBuilder<'_, H> {
         self
     }
 
+    /// The key of the entity, which decides its Home Assistant identity (the
+    /// unique ID) instead of its ID, e.g. a fixed parameter number like
+    /// `011b`. The ID can then change without Home Assistant seeing a new
+    /// entity. Same rules as an [`Id`](crate::Id); the ID if not set.
+    pub fn key(self, key: impl Into<String>) -> Self {
+        let key = key.into();
+        self.handle.entity().configure(|spec| spec.key = Some(key));
+        self
+    }
+
     /// The entity ID Home Assistant gives the entity when it first sees it,
     /// `platform.object_id` (e.g. `sensor.altherma_hg1_outside_temp`),
-    /// instead of the generated one, which is the platform and the unique
-    /// ID. For migrations, so an entity keeps an existing entity ID and with
-    /// it its history; the unique ID doesn't change. `start` rejects an ID
-    /// of another platform or with an invalid object ID.
+    /// instead of the generated one, which is the platform and the device
+    /// and entity IDs. For migrations, so an entity keeps an existing entity
+    /// ID and with it its history; the unique ID doesn't change. `start`
+    /// rejects an ID of another platform or with an invalid object ID.
     pub fn default_entity_id(self, id: impl Into<String>) -> Self {
         let id = id.into();
         self.handle

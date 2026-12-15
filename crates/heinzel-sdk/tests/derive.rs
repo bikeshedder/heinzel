@@ -253,6 +253,6 @@ async fn derived_children() {
     assert_eq!(received(&mut commands).await, [Command::Setpoint(21.5)]);
     assert_eq!(
         discovery(&broker, "gateway_hc1")["device"]["via_device"],
-        "heinzel_gateway"
+        "gateway"
     );
 }

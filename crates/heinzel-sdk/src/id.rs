@@ -2,20 +2,22 @@
 
 use std::{fmt, ops::Deref};
 
-/// ID of a device or entity: lowercase ASCII letters, digits and single
-/// underscores, not starting or ending with an underscore (`keba_garage`,
-/// `active_power`).
+/// ID (or key) of a device or entity: lowercase ASCII letters, digits and
+/// single underscores, not starting or ending with an underscore
+/// (`keba_garage`, `active_power`, `0180`).
 ///
-/// An ID is used unchanged everywhere: in MQTT topics and in Home
-/// Assistant's unique IDs and entity IDs, which allow nothing else. IDs are
-/// hard to change later.
+/// An ID is used unchanged in MQTT topics and in Home Assistant's entity
+/// IDs, which allow nothing else. Home Assistant's identity of a device or
+/// entity (identifier, unique ID) comes from its key, which is its ID unless
+/// set with [`DeviceBuilder::key`](crate::DeviceBuilder::key) or
+/// [`EntityBuilder::key`](crate::EntityBuilder::key).
 ///
 /// Home Assistant's entity IDs don't allow `__`, so IDs have single
 /// underscores, and joining two of them with `_` gives a valid one again.
 ///
-/// Generated IDs join IDs with `_`: child `hg1` of device `thermagate` is
-/// `thermagate_hg1`, and the unique ID of its entity `pressure` is
-/// `thermagate_hg1_pressure`. Choose names that can't collide that way: if
+/// Generated IDs join IDs or keys with `_`: child `hg1` of device
+/// `thermagate` is `thermagate_hg1`, and without keys the unique ID of its
+/// entity `pressure` is `thermagate_hg1_pressure`. Choose names that can't collide that way: if
 /// child `hg1` has an entity `pressure`, its parent must not have an entity
 /// `hg1_pressure`. [`start`](crate::DeviceBuilder::start) warns about
 /// collisions within a device and its children; it can't see other devices.

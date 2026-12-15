@@ -98,6 +98,7 @@ const DISCOVERY_DELAY: Duration = Duration::from_millis(150);
 /// A device and its children as defined, before the start.
 struct Definition<C> {
     id: String,
+    key: Option<String>,
     info: Info,
     set: EntitySet<C>,
     children: Vec<Definition<C>>,
@@ -107,6 +108,7 @@ impl<C: Send + 'static> Definition<C> {
     fn map<D: Send + 'static>(self, map: &Arc<dyn Fn(C) -> D + Send + Sync>) -> Definition<D> {
         Definition {
             id: self.id,
+            key: self.key,
             info: self.info,
             set: self.set.map(map),
             children: self
@@ -125,11 +127,15 @@ pub(crate) struct Node {
     pub id: Id,
     /// The ID as defined: `hc1`.
     pub own: Id,
+    /// The full key, joined like the full ID: the Home Assistant identifier.
+    pub key: Id,
     pub parent: Option<Id>,
+    /// The full key of the parent.
+    pub parent_key: Option<Id>,
     pub info: Info,
     pub topics: Topics,
     pub entities: Vec<Arc<dyn AnyEntity>>,
-    /// Entities removed at runtime, by ID, with their platform: announced
+    /// Entities removed at runtime, by key, with their platform: announced
     /// to Home Assistant as removed components once.
     pub removed: BTreeMap<String, &'static str>,
 }
@@ -217,15 +223,15 @@ impl<C> Tree<C> {
             .ok_or_else(|| Error::UnknownDevice(device.to_owned()))
     }
 
-    fn entities(&self) -> impl Iterator<Item = (&Id, &Arc<dyn AnyEntity>)> {
+    fn entities(&self) -> impl Iterator<Item = (&Node, &Arc<dyn AnyEntity>)> {
         entities_of(&self.nodes)
     }
 }
 
-fn entities_of(nodes: &[Node]) -> impl Iterator<Item = (&Id, &Arc<dyn AnyEntity>)> {
+fn entities_of(nodes: &[Node]) -> impl Iterator<Item = (&Node, &Arc<dyn AnyEntity>)> {
     nodes
         .iter()
-        .flat_map(|node| node.entities.iter().map(move |entity| (&node.id, entity)))
+        .flat_map(|node| node.entities.iter().map(move |entity| (node, entity)))
 }
 
 /// What the background tasks and the handle need.
@@ -309,6 +315,7 @@ impl<D: Device> DeviceBuilder<D> {
         let mut builder = Self {
             definition: Definition {
                 id: id.into(),
+                key: None,
                 info: Info::default(),
                 set: EntitySet::new(),
                 children: Vec::new(),
@@ -324,6 +331,16 @@ impl<D: Device> DeviceBuilder<D> {
     /// builder wins.
     pub fn info(mut self, info: Info) -> Self {
         self.definition.info.merge(info);
+        self
+    }
+
+    /// The key of the device, which decides its Home Assistant identity
+    /// instead of its ID, e.g. a fixed bus address like `0180`. The ID can
+    /// then change without Home Assistant seeing a new device. Same rules as
+    /// an [`Id`]; the ID if not set. The full key joins the keys of the path
+    /// like the full ID: `thermagate_0180`.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.definition.key = Some(key.into());
         self
     }
 
@@ -508,30 +525,38 @@ impl<D: Device> fmt::Debug for DeviceBuilder<D> {
 
 /// Checks the IDs and the entities of `definition` and its descendants and
 /// appends them to `nodes`, their routes to `routes` by command topic.
-/// `parent` is the full ID and the topics of the parent; `running` the
+/// `parent` is the full ID, the full key and the topics of the parent; `running` the
 /// devices of the running tree for a child added at runtime. Returns the
 /// full ID.
 fn flatten<C>(
     definition: Definition<C>,
-    parent: Option<(&Id, &Topics)>,
+    parent: Option<(&Id, &Id, &Topics)>,
     running: Option<&[Node]>,
     nodes: &mut Vec<Node>,
     routes: &mut HashMap<String, Route<C>>,
 ) -> Result<Id, Error> {
     let own = Id::new(definition.id)?;
-    let (id, topics) = match parent {
-        None => (own.clone(), Topics::root(&own)),
-        Some((parent, topics)) => (Id::new(format!("{parent}_{own}"))?, topics.child(&own)),
+    let own_key = match definition.key {
+        Some(key) => Id::new(key)?,
+        None => own.clone(),
     };
+    let (id, key, topics) = match parent {
+        None => (own.clone(), own_key, Topics::root(&own)),
+        Some((parent, parent_key, topics)) => (
+            Id::new(format!("{parent}_{own}"))?,
+            Id::new(format!("{parent_key}_{own_key}"))?,
+            topics.child(&own),
+        ),
+    };
+    let mut others = running.unwrap_or_default().iter().chain(nodes.iter());
     // Also two devices in different places (`hc1_valve` and child `valve` of
-    // `hc1`): their topics differ, but not their Home Assistant discovery.
-    if running
-        .unwrap_or_default()
-        .iter()
-        .chain(nodes.iter())
-        .any(|node| node.id == id)
-    {
+    // `hc1`): their topics differ, but not their default entity IDs.
+    if others.clone().any(|node| node.id == id) {
         return Err(Error::DuplicateDevice(id.to_string()));
+    }
+    // The Home Assistant identifier and discovery topic.
+    if others.any(|node| node.key == key) {
+        return Err(Error::DuplicateDeviceKey(key.to_string()));
     }
     check_entities(
         &id,
@@ -547,14 +572,16 @@ fn flatten<C>(
     nodes.push(Node {
         id: id.clone(),
         own,
-        parent: parent.map(|(parent, _)| parent.clone()),
+        key: key.clone(),
+        parent: parent.map(|(parent, ..)| parent.clone()),
+        parent_key: parent.map(|(_, parent_key, _)| parent_key.clone()),
         info: definition.info,
         topics: topics.clone(),
         entities: definition.set.entities,
         removed: BTreeMap::new(),
     });
     for child in definition.children {
-        flatten(child, Some((&id, &topics)), running, nodes, routes)?;
+        flatten(child, Some((&id, &key, &topics)), running, nodes, routes)?;
     }
     Ok(id)
 }
@@ -575,6 +602,7 @@ fn check_entities(
         reason,
     };
     let mut seen: HashSet<&str> = existing.iter().map(|entity| entity.id()).collect();
+    let mut keys: HashSet<&str> = existing.iter().map(|entity| entity.key()).collect();
     for entity in new {
         Id::new(entity.id())?;
         if !seen.insert(entity.id()) {
@@ -592,6 +620,14 @@ fn check_entities(
         entity
             .freeze()
             .map_err(|reason| invalid(&**entity, reason))?;
+        let key = entity.key();
+        Id::new(key)?;
+        if !keys.insert(key) {
+            return Err(invalid(
+                &**entity,
+                format!("another entity of the device has the key {key:?}"),
+            ));
+        }
         if runtime && entity.restore_pending() {
             return Err(invalid(
                 &**entity,
@@ -609,32 +645,29 @@ fn check_entities(
 /// one. Only collisions of the `new` entities with each other or with the
 /// `existing` ones are reported. The entities are frozen.
 fn warn_collisions<'a>(
-    existing: impl Iterator<Item = (&'a Id, &'a Arc<dyn AnyEntity>)>,
-    new: impl Iterator<Item = (&'a Id, &'a Arc<dyn AnyEntity>)>,
+    existing: impl Iterator<Item = (&'a Node, &'a Arc<dyn AnyEntity>)>,
+    new: impl Iterator<Item = (&'a Node, &'a Arc<dyn AnyEntity>)>,
 ) {
-    let ids = |device: &Id, entity: &dyn AnyEntity| {
+    let ids = |device: &Node, entity: &dyn AnyEntity| {
         [
-            (
-                "unique ID",
-                crate::discovery::unique_id(device, entity.id()),
-            ),
+            ("unique ID", crate::discovery::unique_id(device, entity)),
             (
                 "entity ID",
-                crate::discovery::default_entity_id(device, entity.id(), entity.spec()),
+                crate::discovery::default_entity_id(device, entity),
             ),
         ]
     };
     let mut seen = HashMap::new();
     for (device, entity) in existing {
         for (kind, id) in ids(device, &**entity) {
-            seen.insert((kind, id), (device, entity.id()));
+            seen.insert((kind, id), (&device.id, entity.id()));
         }
     }
     for (device, entity) in new {
         let mut warned = false;
         for (kind, id) in ids(device, &**entity) {
             if let Some((other_device, other)) =
-                seen.insert((kind, id.clone()), (device, entity.id()))
+                seen.insert((kind, id.clone()), (&device.id, entity.id()))
                 && !std::mem::replace(&mut warned, true)
             {
                 warn!(
@@ -642,7 +675,7 @@ fn warn_collisions<'a>(
                     other,
                     other_device.as_str(),
                     entity.id(),
-                    device.as_str(),
+                    device.id.as_str(),
                 );
             }
         }
@@ -790,7 +823,7 @@ impl<C: Send + 'static> Shared<C> {
         )?;
         warn_collisions(
             tree.entities(),
-            set.entities.iter().map(|entity| (&node.id, entity)),
+            set.entities.iter().map(|entity| (node, entity)),
         );
 
         let topics = node.topics.clone();
@@ -800,7 +833,7 @@ impl<C: Send + 'static> Shared<C> {
         }
         let node = &mut tree.nodes[index];
         for entity in &set.entities {
-            node.removed.remove(entity.id());
+            node.removed.remove(entity.key());
             entity.attach_and_publish(self.link(&topics, &**entity));
         }
         node.entities.extend(set.entities.iter().cloned());
@@ -829,7 +862,7 @@ impl<C: Send + 'static> Shared<C> {
         let mut routes = HashMap::new();
         flatten(
             definition,
-            Some((&parent.id, &parent.topics)),
+            Some((&parent.id, &parent.key, &parent.topics)),
             Some(&tree.nodes),
             &mut nodes,
             &mut routes,
@@ -868,7 +901,7 @@ impl<C: Send + 'static> Shared<C> {
             removed.detach();
             if self.hass.is_some() {
                 node.removed
-                    .insert(entity.to_owned(), removed.spec().platform());
+                    .insert(removed.key().to_owned(), removed.spec().platform());
             }
             let (id, topics) = (node.id.clone(), node.topics.clone());
             tree.routes.remove(&topics.command(entity));
@@ -924,7 +957,7 @@ impl<C: Send + 'static> Shared<C> {
             if let Some(hass) = &self.hass {
                 self.client
                     .publish(
-                        crate::discovery::topic(&hass.discovery_prefix, &node.id),
+                        crate::discovery::topic(&hass.discovery_prefix, &node.key),
                         "",
                         QoS::AtLeastOnce,
                         true,

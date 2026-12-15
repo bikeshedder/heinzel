@@ -43,12 +43,13 @@ struct Gateway {
 #[device(command = Write)]
 struct Subdevice;
 
-/// The devices of the heat pump, from the configuration.
-const DEVICES: [(&str, &str); 4] = [
-    ("hg1", "Heat generator"),
-    ("hc1", "Heating circuit 1"),
-    ("hc2", "Heating circuit 2"),
-    ("dhw1", "Hot water"),
+/// The devices of the heat pump, from the configuration, with their bus
+/// addresses.
+const DEVICES: [(&str, u16, &str); 4] = [
+    ("hg1", 0x180, "Heat generator"),
+    ("hc1", 0x300, "Heating circuit 1"),
+    ("hc2", 0x301, "Heating circuit 2"),
+    ("dhw1", 0x310, "Hot water"),
 ];
 
 /// A parameter that is published only once the configuration changed.
@@ -96,8 +97,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         catalog.iter().filter(initial),
         &mut params,
     )?;
-    for (id, name) in DEVICES {
-        let mut device = Subdevice::builder(id).name(name);
+    for (id, address, name) in DEVICES {
+        // The names may change, the addresses don't: they are the keys,
+        // which Home Assistant knows the devices by.
+        let mut device = Subdevice::builder(id)
+            .key(format!("{address:04x}"))
+            .name(name);
         add_params(
             &mut device,
             Some(id),
@@ -207,35 +212,43 @@ fn add_params<'a>(
             state,
         };
         let (id, name, unit) = (&param.id, &param.name, param.unit.clone());
+        // The parameter number is the key, so a renamed parameter stays the
+        // same entity in Home Assistant.
+        let key = format!("{:04x}", param.number);
         let range = param.range;
         // The catalog decides the type; from here on, everything is typed.
         let state: State<DynValue> = match (&param.kind, param.writable) {
-            (Kind::Bool, false) => builder.sensor::<bool>(id).name(name).into(),
+            (Kind::Bool, false) => builder.sensor::<bool>(id).key(&key).name(name).into(),
             (Kind::Bool, true) => builder
                 .control_dyn::<bool>(id, write)
+                .key(&key)
                 .name(name)
                 .category(Category::Config)
                 .into(),
             (Kind::Int, false) => builder
                 .sensor::<i64>(id)
+                .key(&key)
                 .name(name)
                 .maybe(unit, |sensor, unit| sensor.unit(unit))
                 .into(),
             (Kind::Float, false) => builder
                 .sensor::<f64>(id)
+                .key(&key)
                 .name(name)
                 .maybe(unit, |sensor, unit| sensor.unit(unit))
                 .into(),
             (Kind::Float, true) => builder
                 .control_dyn::<f64>(id, write)
+                .key(&key)
                 .name(name)
                 .category(Category::Config)
                 .maybe(unit, |control, unit| control.unit(unit))
                 .maybe(range, |control, (min, max)| control.range(min..=max))
                 .into(),
-            (Kind::String, false) => builder.sensor::<String>(id).name(name).into(),
+            (Kind::String, false) => builder.sensor::<String>(id).key(&key).name(name).into(),
             (Kind::Enum(options), true) => builder
                 .control_dyn::<String>(id, write)
+                .key(&key)
                 .name(name)
                 .category(Category::Config)
                 .options(options.clone())

@@ -159,7 +159,7 @@ mod tests {
         let payload: serde_json::Value = serde_json::from_slice(&payload).unwrap();
         assert_eq!(
             payload["device"]["identifiers"],
-            serde_json::json!(["heinzel_charging_station_left"])
+            serde_json::json!(["charging_station_left"])
         );
         for (entity, platform) in [
             ("charging_state", "sensor"),
