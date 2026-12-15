@@ -52,16 +52,16 @@ impl Wallbox {
     pub fn define(id: impl Into<String>, max_current: u16) -> DeviceBuilder<Self> {
         let max_current = max_current.max(MIN_CURRENT);
         DeviceBuilder::new(id, |b| Wallbox {
-            charging_state: b.sensor("charging-state").name("Charging state").into(),
-            cable_state: b.sensor("cable-state").name("Cable state").into(),
+            charging_state: b.sensor("charging_state").name("Charging state").into(),
+            cable_state: b.sensor("cable_state").name("Cable state").into(),
             active_power: b
-                .sensor("active-power")
+                .sensor("active_power")
                 .name("Power")
                 .unit(UnitOfPower::Watt)
                 .hass(sensor_icon)
                 .into(),
             total_energy: b
-                .sensor("total-energy")
+                .sensor("total_energy")
                 .name("Total energy")
                 .unit(UnitOfEnergy::WattHour)
                 .hass(sensor_icon)
@@ -72,7 +72,7 @@ impl Wallbox {
                 .restore_or(true)
                 .into(),
             charging_current: b
-                .control("charging-current", Command::SetChargingCurrent)
+                .control("charging_current", Command::SetChargingCurrent)
                 .name("Charging current")
                 .unit(UnitOfElectricCurrent::Milliampere)
                 .range(MIN_CURRENT..=max_current)
@@ -141,7 +141,7 @@ mod tests {
             mut commands,
             handle,
             ..
-        } = Wallbox::define("charging-station-left", 32000)
+        } = Wallbox::define("charging_station_left", 32000)
             .name("Wallbox Left")
             .start(Settings::memory(&broker).home_assistant())
             .await
@@ -153,26 +153,26 @@ mod tests {
         );
 
         let payload = broker
-            .retained("homeassistant/device/charging-station-left/config")
+            .retained("homeassistant/device/charging_station_left/config")
             .expect("discovery")
             .payload;
         let payload: serde_json::Value = serde_json::from_slice(&payload).unwrap();
         assert_eq!(
             payload["device"]["identifiers"],
-            serde_json::json!(["heinzel-charging-station-left"])
+            serde_json::json!(["heinzel_charging_station_left"])
         );
         for (entity, platform) in [
-            ("charging-state", "sensor"),
-            ("cable-state", "sensor"),
-            ("active-power", "sensor"),
-            ("total-energy", "sensor"),
+            ("charging_state", "sensor"),
+            ("cable_state", "sensor"),
+            ("active_power", "sensor"),
+            ("total_energy", "sensor"),
             ("enabled", "switch"),
-            ("charging-current", "number"),
+            ("charging_current", "number"),
         ] {
             let component = &payload["components"][entity];
             assert_eq!(
                 component["unique_id"],
-                format!("charging-station-left_{entity}").as_str()
+                format!("charging_station_left_{entity}").as_str()
             );
             assert_eq!(
                 component["default_entity_id"],
@@ -183,7 +183,7 @@ mod tests {
                 .as_str()
             );
         }
-        let current = &payload["components"]["charging-current"];
+        let current = &payload["components"]["charging_current"];
         assert_eq!(current["device_class"], "current");
         assert_eq!(current["max"], 32000.0);
         assert_eq!(current["mode"], "slider");

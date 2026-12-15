@@ -2,7 +2,7 @@
 # heinzel-bg-etech-ds100.toml, and pass the path as the only argument.
 
 # Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
-id = "energy-meter-heat-pump"
+id = "energy_meter_heat_pump"
 name = "Heat pump"
 # Announce the meter to Home Assistant (device discovery). Default: true.
 home_assistant = true

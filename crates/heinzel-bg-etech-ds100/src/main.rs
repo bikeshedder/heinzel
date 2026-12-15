@@ -166,13 +166,13 @@ mod tests {
     #[tokio::test]
     async fn announces_the_meter() {
         let broker = MemoryBroker::new();
-        let Running { handle, .. } = Meter::builder("energy-meter-heat-pump")
+        let Running { handle, .. } = Meter::builder("energy_meter_heat_pump")
             .name("Heat pump")
             .start(Settings::memory(&broker).home_assistant())
             .await
             .unwrap();
         let payload = broker
-            .retained("homeassistant/device/energy-meter-heat-pump/config")
+            .retained("homeassistant/device/energy_meter_heat_pump/config")
             .expect("discovery")
             .payload;
         let payload: serde_json::Value = serde_json::from_slice(&payload).unwrap();
@@ -183,7 +183,7 @@ mod tests {
             let component = &payload["components"][entity];
             assert_eq!(
                 component["unique_id"],
-                format!("energy-meter-heat-pump_{entity}").as_str()
+                format!("energy_meter_heat_pump_{entity}").as_str()
             );
             assert_eq!(component["device_class"], device_class);
             assert_eq!(component["state_class"], state_class);

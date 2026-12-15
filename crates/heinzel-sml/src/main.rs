@@ -142,10 +142,10 @@ mod tests {
                 .retained(&format!("meter/{entity}"))
                 .map(|message| String::from_utf8_lossy(&message.payload).into_owned())
         };
-        assert_eq!(value("energy-import").as_deref(), Some("8189594.9"));
+        assert_eq!(value("energy_import").as_deref(), Some("8189594.9"));
         assert_eq!(value("power").as_deref(), Some("613"));
         // This meter sends no 2.8.0.
-        assert_eq!(value("energy-export"), None);
+        assert_eq!(value("energy_export"), None);
         handle.stop().await;
     }
 }

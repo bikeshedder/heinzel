@@ -1,13 +1,13 @@
 device,number,id,name,type,unit,min,max,options,write
-,0x0112,operating-mode,Operating mode,enum,,,,standby|heating|cooling|summer|automatic,true
-,0x01a0,software-version,Software version,string,,,,,false
-hg1,0x0a4c,compressor-running,Compressor running,bool,,,,,false
-hg1,0x0a8b,water-pressure,Water pressure,float,bar,,,,false
-hg1,0x01d6,pump-speed,Circulation pump,int,%,0,100,,false
-hg1,0x013c,quiet-mode,Quiet mode,bool,,,,,true
-hc1,0x000e,flow-temperature,Flow temperature,float,°C,,,,false
-hc1,0x0012,room-setpoint,Room setpoint,float,°C,15,28,,true
-hc2,0x000e,flow-temperature,Flow temperature,float,°C,,,,false
-hc2,0x0012,room-setpoint,Room setpoint,float,°C,15,28,,true
-dhw1,0x000f,hot-water-temperature,Hot water temperature,float,°C,,,,false
-dhw1,0x0013,hot-water-setpoint,Hot water setpoint,float,°C,35,70,,true
+,0x0112,operating_mode,Operating mode,enum,,,,standby|heating|cooling|summer|automatic,true
+,0x01a0,software_version,Software version,string,,,,,false
+hg1,0x0a4c,compressor_running,Compressor running,bool,,,,,false
+hg1,0x0a8b,water_pressure,Water pressure,float,bar,,,,false
+hg1,0x01d6,pump_speed,Circulation pump,int,%,0,100,,false
+hg1,0x013c,quiet_mode,Quiet mode,bool,,,,,true
+hc1,0x000e,flow_temperature,Flow temperature,float,°C,,,,false
+hc1,0x0012,room_setpoint,Room setpoint,float,°C,15,28,,true
+hc2,0x000e,flow_temperature,Flow temperature,float,°C,,,,false
+hc2,0x0012,room_setpoint,Room setpoint,float,°C,15,28,,true
+dhw1,0x000f,hot_water_temperature,Hot water temperature,float,°C,,,,false
+dhw1,0x0013,hot_water_setpoint,Hot water setpoint,float,°C,35,70,,true

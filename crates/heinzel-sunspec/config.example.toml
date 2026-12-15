@@ -2,7 +2,7 @@
 # pass the path as the only argument.
 
 # Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
-id = "solar-inverter"
+id = "solar_inverter"
 name = "Solar inverter"
 # Announce the inverter to Home Assistant (device discovery). Default: true.
 home_assistant = true

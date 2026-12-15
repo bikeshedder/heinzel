@@ -194,8 +194,8 @@ mod tests {
         let components = payload["components"].as_object().unwrap();
         assert_eq!(components.len(), 2);
         for (entity, name) in [
-            ("garden-pump", "Garden pump"),
-            ("relay-2", "Outdoor lights"),
+            ("garden_pump", "Garden pump"),
+            ("relay_2", "Outdoor lights"),
         ] {
             let component = &components[entity];
             assert_eq!(component["platform"], "switch");
@@ -224,7 +224,7 @@ mod tests {
             .unwrap();
         broker
             .connect(&Options::new("observer", "memory"))
-            .publish("relays/relay-2/set", "true", QoS::AtLeastOnce, false)
+            .publish("relays/relay_2/set", "true", QoS::AtLeastOnce, false)
             .await
             .unwrap();
         let Switch { channel, on } = commands.recv().await.unwrap();

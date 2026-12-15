@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer};
 #[serde(deny_unknown_fields)]
 pub struct Config {
     /// The device ID: lowercase letters, digits and hyphens, e.g.
-    /// `solar-inverter`. Prefix of all topics.
+    /// `solar_inverter`. Prefix of all topics.
     pub id: String,
     /// Human-readable name, e.g. `Solar inverter`.
     pub name: String,
@@ -52,7 +52,7 @@ mod tests {
     #[test]
     fn parses_the_example() {
         let config: Config = toml::from_str(include_str!("../config.example.toml")).unwrap();
-        assert_eq!(config.id, "solar-inverter");
+        assert_eq!(config.id, "solar_inverter");
         assert_eq!(config.modbus.unit, 1);
         assert_eq!(config.modbus.poll_interval, Duration::from_secs(5));
         assert!(config.home_assistant);

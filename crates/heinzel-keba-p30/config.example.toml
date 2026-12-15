@@ -2,7 +2,7 @@
 # and pass the path as the only argument.
 
 # Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
-id = "charging-station-left"
+id = "charging_station_left"
 name = "Wallbox Left"
 # Announce the wallbox to Home Assistant (device discovery). Default: true.
 home_assistant = true

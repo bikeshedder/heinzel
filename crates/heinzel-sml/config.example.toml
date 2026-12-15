@@ -2,7 +2,7 @@
 # path as the only argument.
 
 # Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
-id = "energy-meter-main"
+id = "energy_meter_main"
 name = "Main meter"
 # Announce the meter to Home Assistant (device discovery). Default: true.
 home_assistant = true

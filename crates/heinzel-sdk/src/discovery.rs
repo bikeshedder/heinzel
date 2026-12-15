@@ -67,7 +67,14 @@ pub(crate) fn discovery(prefix: &str, node: &Node, root: &Node) -> (String, Vec<
 
 /// The Home Assistant device identifier of a device.
 fn identifier(id: &Id) -> String {
-    format!("heinzel-{id}")
+    format!("heinzel_{id}")
+}
+
+/// The Home Assistant unique ID of an entity, also the object ID of its
+/// default entity ID: the full device ID and the entity ID, joined with
+/// `_`, which both satisfy Home Assistant's rules for object IDs.
+pub(crate) fn unique_id(device: &Id, entity: &str) -> String {
+    format!("{device}_{entity}")
 }
 
 /// Fields every component has.
@@ -80,12 +87,12 @@ struct Common {
 
 impl Common {
     fn new(device: &Id, entity: &str, platform: &str, spec: &Spec) -> Self {
-        let object_id = format!("{device}_{entity}").replace('-', "_");
+        let object_id = unique_id(device, entity);
         Self {
             name: Some(Nullable::Value(
                 spec.name.clone().unwrap_or_else(|| entity.to_owned()),
             )),
-            unique_id: Some(format!("{device}_{entity}")),
+            unique_id: Some(object_id.clone()),
             default_entity_id: Some(format!("{platform}.{object_id}")),
             entity_category: match (spec.category, spec.kind) {
                 (Category::Primary, _) => None,

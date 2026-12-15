@@ -24,15 +24,15 @@ client_id = "heinzel-timescaledb"
 # `aggregate` adds continuous aggregates of a counter's daily and hourly
 # increase: the views `<table>_day_by_day` and `<table>_hour_by_hour`.
 [series.energy_meter_main_energy_import]
-topic = "energy-meter-main/energy-import"
+topic = "energy_meter_main/energy_import"
 aggregate = { day = true, hour = true }
 
 [series.energy_meter_main_power]
-topic = "energy-meter-main/power"
+topic = "energy_meter_main/power"
 
 [series.solar_inverter_energy]
-topic = "solar-inverter/energy"
+topic = "solar_inverter/energy"
 aggregate = { day = true }
 
 [series.solar_inverter_power]
-topic = "solar-inverter/power"
+topic = "solar_inverter/power"

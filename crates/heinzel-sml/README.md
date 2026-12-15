@@ -18,8 +18,8 @@ plain numbers.
 
 | Entity | Topic | OBIS | Unit |
 |---|---|---|---|
-| Energy import | `<id>/energy-import` | 1.8.0 | Wh |
-| Energy export | `<id>/energy-export` | 2.8.0 | Wh |
+| Energy import | `<id>/energy_import` | 1.8.0 | Wh |
+| Energy export | `<id>/energy_export` | 2.8.0 | Wh |
 | Power | `<id>/power` | 16.7.0 | W, negative while feeding in |
 
 Values are scaled with the scaler the meter sends. Only changes are

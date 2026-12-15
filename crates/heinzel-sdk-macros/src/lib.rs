@@ -272,7 +272,7 @@ fn entity(field: &syn::Field, errors: &mut Errors) -> Entity {
         Kind::Invalid
     });
     let unraw = ident.to_string().trim_start_matches("r#").to_owned();
-    let mut id = LitStr::new(&unraw.replace('_', "-"), ident.span());
+    let mut id = LitStr::new(&unraw, ident.span());
     let mut command = None;
     let mut command_key = None;
     let mut calls = Vec::new();

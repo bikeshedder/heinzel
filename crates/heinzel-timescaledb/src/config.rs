@@ -133,7 +133,7 @@ mod tests {
         assert_eq!(config.series.len(), 4);
         let (name, series) = config.series.iter().next().unwrap();
         assert_eq!(name.to_string(), "energy_meter_main_energy_import");
-        assert_eq!(series.topic, "energy-meter-main/energy-import");
+        assert_eq!(series.topic, "energy_meter_main/energy_import");
         assert!(series.aggregate.day && series.aggregate.hour);
     }
 

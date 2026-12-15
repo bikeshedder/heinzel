@@ -133,8 +133,8 @@ async fn fields_become_entities_and_commands() {
         &broker,
         &[
             ("wallbox/enabled/set", "false"),
-            ("wallbox/charging-current/set", "20000"),
-            ("wallbox/charging-current/set", "10000"),
+            ("wallbox/charging_current/set", "20000"),
+            ("wallbox/charging_current/set", "10000"),
             ("wallbox/unlock/set", "PRESS"),
         ],
     )
@@ -153,13 +153,13 @@ async fn fields_become_entities_and_commands() {
         assert_eq!(discovery["device"]["manufacturer"], "KEBA");
         assert_eq!(discovery["device"]["model"], "P30 X", "the builder wins");
         let components = &discovery["components"];
-        assert_eq!(components["charging-state"]["device_class"], "enum");
+        assert_eq!(components["charging_state"]["device_class"], "enum");
         assert_eq!(
-            components["charging-state"]["options"],
+            components["charging_state"]["options"],
             json!(["ready", "active"])
         );
         assert_eq!(components["power"]["name"], "Power");
-        let current = &components["charging-current"];
+        let current = &components["charging_current"];
         assert_eq!(current["platform"], "number");
         assert_eq!(current["entity_category"], "config");
         assert_eq!(current["unit_of_measurement"], "mA");
@@ -192,7 +192,7 @@ async fn groups_compose_into_a_device() {
 
     send(
         &broker,
-        &[("board/relay-1/set", "true"), ("board/relay-2/set", "true")],
+        &[("board/relay_1/set", "true"), ("board/relay_2/set", "true")],
     )
     .await;
     assert_eq!(
@@ -246,10 +246,10 @@ async fn derived_children() {
     let Running { mut commands, .. } = start(gateway, &broker).await;
     hc1.flow.publish(34.5);
 
-    send(&broker, &[("gateway-hc1/setpoint/set", "21.5")]).await;
+    send(&broker, &[("gateway_hc1/setpoint/set", "21.5")]).await;
     assert_eq!(received(&mut commands).await, [Command::Setpoint(21.5)]);
     assert_eq!(
-        discovery(&broker, "gateway-hc1")["device"]["via_device"],
-        "heinzel-gateway"
+        discovery(&broker, "gateway_hc1")["device"]["via_device"],
+        "heinzel_gateway"
     );
 }

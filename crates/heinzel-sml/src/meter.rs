@@ -24,13 +24,13 @@ impl Device for Meter {
     fn builder(id: impl Into<String>) -> DeviceBuilder<Self> {
         DeviceBuilder::new(id, |b| Meter {
             energy_import: b
-                .sensor("energy-import")
+                .sensor("energy_import")
                 .name("Energy import")
                 .unit(UnitOfEnergy::WattHour)
                 .hass(icon("mdi:transmission-tower-import"))
                 .into(),
             energy_export: b
-                .sensor("energy-export")
+                .sensor("energy_export")
                 .name("Energy export")
                 .unit(UnitOfEnergy::WattHour)
                 .hass(icon("mdi:transmission-tower-export"))
@@ -157,25 +157,25 @@ mod tests {
     #[tokio::test]
     async fn announces_the_meter() {
         let broker = MemoryBroker::new();
-        let Running { handle, .. } = Meter::builder("energy-meter-main")
+        let Running { handle, .. } = Meter::builder("energy_meter_main")
             .name("Main meter")
             .start(Settings::memory(&broker).home_assistant())
             .await
             .unwrap();
         let payload = broker
-            .retained("homeassistant/device/energy-meter-main/config")
+            .retained("homeassistant/device/energy_meter_main/config")
             .expect("discovery")
             .payload;
         let payload: serde_json::Value = serde_json::from_slice(&payload).unwrap();
         for (entity, device_class, state_class) in [
-            ("energy-import", "energy", "total_increasing"),
-            ("energy-export", "energy", "total_increasing"),
+            ("energy_import", "energy", "total_increasing"),
+            ("energy_export", "energy", "total_increasing"),
             ("power", "power", "measurement"),
         ] {
             let component = &payload["components"][entity];
             assert_eq!(
                 component["unique_id"],
-                format!("energy-meter-main_{entity}").as_str()
+                format!("energy_meter_main_{entity}").as_str()
             );
             assert_eq!(component["device_class"], device_class);
             assert_eq!(component["state_class"], state_class);

@@ -61,7 +61,7 @@ pub(crate) mod availability {
 ///     unlock: Button,
 /// }
 ///
-/// let builder = Wallbox::builder("keba-garage").name("Wallbox Garage");
+/// let builder = Wallbox::builder("keba_garage").name("Wallbox Garage");
 /// ```
 ///
 /// `#[device(...)]` sets the command type with `command = Type`; every other
@@ -80,7 +80,7 @@ pub trait Device: Sized {
 
     /// Starts the definition of the device `id`.
     ///
-    /// The ID must be lowercase letters, digits and hyphens (see
+    /// The ID must be lowercase letters, digits and single underscores (see
     /// [`Id`](crate::Id)); an invalid one is reported by
     /// [`start`](DeviceBuilder::start).
     fn builder(id: impl Into<String>) -> DeviceBuilder<Self>;
@@ -306,7 +306,7 @@ impl<D: Device> DeviceBuilder<D> {
 
     /// Adds `child` as a child device and returns its entities. Its ID is
     /// prefixed with this device's: child `hc1` of `thermagate` is
-    /// `thermagate-hc1`. Children run on the connection of the started
+    /// `thermagate_hc1`. Children run on the connection of the started
     /// device, which carries the availability for all of them; their
     /// commands arrive at its [`Commands`]. Children can have children.
     pub fn child<K: Device<Command = D::Command>>(&mut self, child: DeviceBuilder<K>) -> K {
@@ -372,6 +372,7 @@ impl<D: Device> DeviceBuilder<D> {
         let mut nodes = Vec::new();
         let mut routes = HashMap::new();
         flatten(definition, None, &mut nodes, &mut routes)?;
+        warn_collisions(&nodes);
 
         let root = &nodes[0];
         if options.client_id.is_empty() {
@@ -503,7 +504,7 @@ fn flatten<C>(
     let own = Id::new(definition.id)?;
     let id = match parent {
         None => own,
-        Some(parent) => Id::new(format!("{parent}-{own}"))?,
+        Some(parent) => Id::new(format!("{parent}_{own}"))?,
     };
     if nodes.iter().any(|node| node.id == id) {
         return Err(Error::DuplicateDevice(id.to_string()));
@@ -551,6 +552,28 @@ fn flatten<C>(
         nodes[index].children.push(child);
     }
     Ok(id)
+}
+
+/// Warns about entities whose generated Home Assistant IDs collide, e.g.
+/// entity `hg1_pressure` of `thermagate` and entity `pressure` of its child
+/// `hg1`. Home Assistant would keep only one of them.
+fn warn_collisions(nodes: &[Node]) {
+    let mut seen = HashMap::new();
+    for node in nodes {
+        for entity in &node.entities {
+            let unique_id = crate::discovery::unique_id(&node.id, entity.id());
+            if let Some((device, other)) = seen.insert(unique_id.clone(), (&node.id, entity.id())) {
+                warn!(
+                    %unique_id,
+                    "entity {:?} of {:?} and entity {:?} of {:?} get the same Home Assistant ID; rename one of them",
+                    other,
+                    device.as_str(),
+                    entity.id(),
+                    node.id.as_str(),
+                );
+            }
+        }
+    }
 }
 
 impl DeviceHandle {

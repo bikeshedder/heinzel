@@ -12,8 +12,8 @@ pub type CommandMap<E, C> = Arc<dyn Fn(E) -> C + Send + Sync>;
 ///
 /// Usually derived (feature `derive`), with fields like those of
 /// [`Device`]: each field's kind comes from its type (`Sensor<T>`,
-/// `Control<T>`, `Button`) and its ID from its name (`charging_current` →
-/// `charging-current`). One `#[entity(...)]` per field configures it: every
+/// `Control<T>`, `Button`) and its ID is its name (`charging_current`).
+/// One `#[entity(...)]` per field configures it: every
 /// `key = value` becomes the call `.key(value)` on the handle's builder, so the keys
 /// are the methods of its [`EntityBuilder`](crate::EntityBuilder) (`name`,
 /// `unit`, `range`, `step`, `category`, `restore_or`, `hass`, …). Two keys are special:
@@ -103,8 +103,7 @@ pub mod derive {
 
     /// The keys of `#[entity(...)]` that aren't methods of the handle.
     pub trait EntityKeys: Sized {
-        /// `id = "…"`: the entity ID instead of the one derived from the
-        /// field name (`charging_current` → `charging-current`).
+        /// `id = "…"`: the entity ID instead of the field name.
         fn id(self) -> Self {
             self
         }

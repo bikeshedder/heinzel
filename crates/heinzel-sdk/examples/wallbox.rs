@@ -3,7 +3,7 @@
 //! Runs against an in-memory broker and sends itself a few commands. Set
 //! `MQTT_HOST` (and optionally `MQTT_PORT`) to use a real broker instead and
 //! watch it with
-//! `mosquitto_sub -v -t 'keba-garage/#' -t 'homeassistant/#'`.
+//! `mosquitto_sub -v -t 'keba_garage/#' -t 'homeassistant/#'`.
 //!
 //! ```sh
 //! cargo run -p heinzel-sdk --example wallbox
@@ -87,7 +87,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .model("P30 X")
         .serial_number("22011234")
         .sw_version("3.10.57");
-    let builder = Wallbox::builder("keba-garage")
+    let builder = Wallbox::builder("keba_garage")
         .name("Wallbox Garage")
         .configuration_url("http://192.0.2.10/")
         .info(hardware);
@@ -112,10 +112,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let remote = handle.client().clone();
     tokio::spawn(async move {
         for (topic, payload) in [
-            ("keba-garage/charging-current/set", "10000"),
-            ("keba-garage/charging-current/set", "20000"),
-            ("keba-garage/enabled/set", "false"),
-            ("keba-garage/unlock-plug/set", "PRESS"),
+            ("keba_garage/charging_current/set", "10000"),
+            ("keba_garage/charging_current/set", "20000"),
+            ("keba_garage/enabled/set", "false"),
+            ("keba_garage/unlock_plug/set", "PRESS"),
         ] {
             tokio::time::sleep(Duration::from_millis(300)).await;
             println!("> {topic} {payload}");
@@ -158,7 +158,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    show_retained(handle.client(), "keba-garage").await;
+    show_retained(handle.client(), "keba_garage").await;
     handle.stop().await;
     Ok(())
 }

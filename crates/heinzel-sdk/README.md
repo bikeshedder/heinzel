@@ -59,7 +59,7 @@ struct Wallbox {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), heinzel_sdk::Error> {
     // Runtime information (configuration, hardware) wins over `#[device]`.
-    let builder = Wallbox::builder("keba-garage")
+    let builder = Wallbox::builder("keba_garage")
         .name("Wallbox Garage")
         .serial_number("22011234");
 
@@ -118,6 +118,22 @@ unit struct for a device whose entities are all known only at runtime.
   the `entities` (the struct), the `commands` and the `handle` to stop the
   device. Dropping the handle doesn't stop it.
 
+## IDs
+
+Device and entity IDs are lowercase letters, digits and single
+underscores (`keba_garage`, `active_power`). An ID is used unchanged
+everywhere: in the topics, and in Home Assistant's unique IDs and entity
+IDs, which allow nothing else.
+
+Generated IDs join IDs with `_`. Child `hg1` of `thermagate` is
+`thermagate_hg1`. The unique ID of its entity `pressure` is
+`thermagate_hg1_pressure`, and so is its default entity ID
+(`sensor.thermagate_hg1_pressure`). Choose names that can't collide that
+way: if child `hg1` has an entity `pressure`, its parent must not have an
+entity `hg1_pressure`. `start` warns about such collisions within a device
+and its children, but it can't see other devices: a separate device
+`thermagate_hg1` would collide, too.
+
 ## Entities
 
 | Handle | Others can | Home Assistant |
@@ -129,8 +145,8 @@ unit struct for a device whose entities are all known only at runtime.
 `T` is a `Value`: `bool`, the integer types, `f32`, `f64`, `String`, or an
 enum with `value_enum!`. Payloads are plain text (`21.5`, `true`, `active`).
 
-The kind of each field comes from its type, the entity ID from its name
-(`charging_current` → `charging-current`). One `#[entity(...)]` per field
+The kind of each field comes from its type, the entity ID is its name
+(`charging_current`). One `#[entity(...)]` per field
 configures it: every `key = value` becomes the call `.key(value)` on the
 entity's builder, so the keys are its methods and a typo is a compile error
 at the key. Two keys are special: `command = …` (controls and buttons need
@@ -153,7 +169,7 @@ it) and `id = "…"`.
   device starts with the default and takes the retained value once
   connected; the default never overwrites it.
 - **`start` checks** what no type can: IDs (lowercase letters, digits and
-  hyphens, unique), empty ranges, non-positive steps, restore defaults
+  single underscores, unique), empty ranges, non-positive steps, restore defaults
   outside the range, empty or duplicate options.
 
 `#[derive(Entities)]` (with `#[entities(command = Type)]`) makes a reusable
@@ -202,7 +218,7 @@ circuits: `gateway.child(Circuit::builder("hc1").name("Heating circuit 1"))`
 adds the child and returns its struct. Children:
 
 - are devices of their own, with their ID prefixed by the parent's
-  (`thermagate-hc1`) and, in Home Assistant, their own device linked to the
+  (`thermagate_hc1`) and, in Home Assistant, their own device linked to the
   parent (`via_device`);
 - share the connection and the lifecycle of the started device: only it has
   an availability, and the children are available while it is `online`;
@@ -219,9 +235,9 @@ impl Device for Wallbox {
 
     fn builder(id: impl Into<String>) -> DeviceBuilder<Self> {
         DeviceBuilder::new(id, |builder| Wallbox {
-            power: builder.sensor("active-power").unit(UnitOfPower::Watt).into(),
+            power: builder.sensor("active_power").unit(UnitOfPower::Watt).into(),
             enabled: builder.control("enabled", Command::Enable).restore_or(true).into(),
-            unlock: builder.button("unlock-plug", || Command::UnlockPlug).into(),
+            unlock: builder.button("unlock_plug", || Command::UnlockPlug).into(),
         })
         .info(Info::new().manufacturer("KEBA"))
     }

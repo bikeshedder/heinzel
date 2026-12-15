@@ -63,7 +63,7 @@ pub struct ModbusConfig {
 pub struct RelayConfig {
     pub channel: Channel,
     pub name: String,
-    /// The entity ID; `relay-<channel>` if unset.
+    /// The entity ID; `relay_<channel>` if unset.
     pub id: Option<String>,
 }
 
@@ -71,7 +71,7 @@ impl RelayConfig {
     pub fn entity_id(&self) -> String {
         self.id
             .clone()
-            .unwrap_or_else(|| format!("relay-{}", self.channel.0))
+            .unwrap_or_else(|| format!("relay_{}", self.channel.0))
     }
 }
 
@@ -143,8 +143,8 @@ mod tests {
         assert!(config.home_assistant);
         let relays = config.relays();
         assert_eq!(relays.len(), 2);
-        assert_eq!(relays[0].entity_id(), "garden-pump");
-        assert_eq!(relays[1].entity_id(), "relay-2");
+        assert_eq!(relays[0].entity_id(), "garden_pump");
+        assert_eq!(relays[1].entity_id(), "relay_2");
         assert_eq!(relays[1].channel.coil(), 1);
     }
 
@@ -153,7 +153,7 @@ mod tests {
         let config: Config = toml::from_str(MINIMAL).unwrap();
         let relays = config.relays();
         assert_eq!(relays.len(), 16);
-        assert_eq!(relays[15].entity_id(), "relay-16");
+        assert_eq!(relays[15].entity_id(), "relay_16");
         assert_eq!(relays[15].name, "Relay 16");
         assert_eq!(relays[15].channel.coil(), 15);
     }

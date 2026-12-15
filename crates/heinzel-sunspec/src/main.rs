@@ -192,7 +192,7 @@ mod tests {
     #[tokio::test]
     async fn announces_the_inverter() {
         let broker = MemoryBroker::new();
-        let Running { handle, .. } = Inverter::builder("solar-inverter")
+        let Running { handle, .. } = Inverter::builder("solar_inverter")
             .name("Solar inverter")
             .manufacturer("Fronius")
             .serial_number("12345678")
@@ -200,7 +200,7 @@ mod tests {
             .await
             .unwrap();
         let payload = broker
-            .retained("homeassistant/device/solar-inverter/config")
+            .retained("homeassistant/device/solar_inverter/config")
             .expect("discovery")
             .payload;
         let payload: serde_json::Value = serde_json::from_slice(&payload).unwrap();
@@ -213,7 +213,7 @@ mod tests {
             let component = &payload["components"][entity];
             assert_eq!(
                 component["unique_id"],
-                format!("solar-inverter_{entity}").as_str()
+                format!("solar_inverter_{entity}").as_str()
             );
             assert_eq!(
                 component["default_entity_id"],

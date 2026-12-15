@@ -283,7 +283,7 @@ async fn dynamic_entities() {
     let catalog = [
         Param {
             number: 0x0e,
-            id: "flow-temperature",
+            id: "flow_temperature",
             kind: Kind::Float {
                 min: -20.0,
                 max: 90.0,
@@ -292,7 +292,7 @@ async fn dynamic_entities() {
         },
         Param {
             number: 0x13,
-            id: "hot-water-setpoint",
+            id: "hot_water_setpoint",
             kind: Kind::Float {
                 min: 35.0,
                 max: 70.0,
@@ -301,14 +301,14 @@ async fn dynamic_entities() {
         },
         Param {
             number: 0x112,
-            id: "operating-mode",
+            id: "operating_mode",
             kind: Kind::Enum(vec!["standby".into(), "heating".into(), "cooling".into()]),
             writable: true,
         },
     ];
 
     let broker = MemoryBroker::new();
-    let mut builder = HeatPump::builder("heat-pump");
+    let mut builder = HeatPump::builder("heat_pump");
     let mut states: Vec<(u16, State<DynValue>)> = Vec::new();
     for param in &catalog {
         let number = param.number;
@@ -344,11 +344,11 @@ async fn dynamic_entities() {
     states[2].1.publish("heating".into());
     states[0].1.publish("warm".into());
     assert_eq!(
-        retained(&broker, "heat-pump/flow-temperature").unwrap(),
+        retained(&broker, "heat_pump/flow_temperature").unwrap(),
         "31.5"
     );
     assert_eq!(
-        retained(&broker, "heat-pump/operating-mode").unwrap(),
+        retained(&broker, "heat_pump/operating_mode").unwrap(),
         "heating"
     );
     assert_eq!(states[0].1.get(), Some(DynValue::Float(31.5)));
@@ -356,12 +356,12 @@ async fn dynamic_entities() {
     send(
         &broker,
         &[
-            ("heat-pump/hot-water-setpoint/set", "90"),
-            ("heat-pump/hot-water-setpoint/set", "warm"),
-            ("heat-pump/hot-water-setpoint/set", "48.5"),
-            ("heat-pump/operating-mode/set", "turbo"),
-            ("heat-pump/operating-mode/set", "cooling"),
-            ("heat-pump/flow-temperature/set", "20"),
+            ("heat_pump/hot_water_setpoint/set", "90"),
+            ("heat_pump/hot_water_setpoint/set", "warm"),
+            ("heat_pump/hot_water_setpoint/set", "48.5"),
+            ("heat_pump/operating_mode/set", "turbo"),
+            ("heat_pump/operating_mode/set", "cooling"),
+            ("heat_pump/flow_temperature/set", "20"),
         ],
         false,
     )
@@ -374,8 +374,8 @@ async fn dynamic_entities() {
     assert_eq!(
         summary,
         [
-            (0x13, "hot-water-setpoint", DynValue::Float(48.5)),
-            (0x112, "operating-mode", "cooling".into()),
+            (0x13, "hot_water_setpoint", DynValue::Float(48.5)),
+            (0x112, "operating_mode", "cooling".into()),
         ]
     );
     // Applying a command: publish through the state it carries.
@@ -383,11 +383,11 @@ async fn dynamic_entities() {
         write.state.publish(write.value);
     }
     assert_eq!(
-        retained(&broker, "heat-pump/hot-water-setpoint").unwrap(),
+        retained(&broker, "heat_pump/hot_water_setpoint").unwrap(),
         "48.5"
     );
     assert_eq!(
-        retained(&broker, "heat-pump/operating-mode").unwrap(),
+        retained(&broker, "heat_pump/operating_mode").unwrap(),
         "cooling"
     );
 }
@@ -451,10 +451,12 @@ async fn rejects_invalid_and_duplicate_ids() {
     let result = Dev::builder("Bad_ID").start(settings(&broker)).await;
     assert!(matches!(result, Err(Error::InvalidId(_))));
 
-    let mut builder = Dev::builder("ok");
-    builder.sensor::<f64>("power/total");
-    let result = builder.start(settings(&broker)).await;
-    assert!(matches!(result, Err(Error::InvalidId(_))));
+    for id in ["power/total", "active-power", "power__total", "_power"] {
+        let mut builder = Dev::builder("ok");
+        builder.sensor::<f64>(id);
+        let result = builder.start(settings(&broker)).await;
+        assert!(matches!(result, Err(Error::InvalidId(_))), "{id}");
+    }
 
     let mut builder = Dev::builder("ok");
     builder.sensor::<u16>("current");
@@ -539,7 +541,7 @@ async fn children_are_devices_of_their_own() {
     let mut circuit = Dev::builder("hc2");
     circuit.control("setpoint", Cmd::Current);
     gateway.child(circuit);
-    send(&broker, &[("gateway-hc1/setpoint", "22")], true).await;
+    send(&broker, &[("gateway_hc1/setpoint", "22")], true).await;
     let Running {
         mut commands,
         handle,
@@ -552,15 +554,15 @@ async fn children_are_devices_of_their_own() {
         retained(&broker, "gateway/availability").as_deref(),
         Some("online")
     );
-    assert_eq!(retained(&broker, "gateway-hc1/availability"), None);
+    assert_eq!(retained(&broker, "gateway_hc1/availability"), None);
     valve_position.publish(0.5);
     assert_eq!(
-        retained(&broker, "gateway-hc1-valve/position").as_deref(),
+        retained(&broker, "gateway_hc1_valve/position").as_deref(),
         Some("0.5")
     );
     // Restored from the child's own topic.
     assert_eq!(
-        retained(&broker, "gateway-hc1/setpoint").as_deref(),
+        retained(&broker, "gateway_hc1/setpoint").as_deref(),
         Some("22")
     );
     assert_eq!(received(&mut commands).await, [Cmd::Current(22)]);
@@ -568,8 +570,8 @@ async fn children_are_devices_of_their_own() {
     send(
         &broker,
         &[
-            ("gateway-hc2/setpoint/set", "18"),
-            ("gateway-hc1/setpoint/set", "21"),
+            ("gateway_hc2/setpoint/set", "18"),
+            ("gateway_hc1/setpoint/set", "21"),
         ],
         false,
     )
@@ -603,10 +605,39 @@ async fn children_map_their_commands() {
     gateway.child_with(circuit, Root::Circuit);
     let Running { mut commands, .. } = start(gateway, &broker).await;
 
-    send(&broker, &[("gateway-hc1/enabled/set", "true")], false).await;
+    send(&broker, &[("gateway_hc1/enabled/set", "true")], false).await;
     assert_eq!(
         received(&mut commands).await,
         [Root::Circuit(Cmd::Enabled(true))]
+    );
+}
+
+#[tokio::test]
+async fn ids_are_used_unchanged() {
+    let broker = MemoryBroker::new();
+    let mut gateway = Dev::builder("thermagate");
+    let mut hg1 = Dev::builder("hg1");
+    hg1.sensor::<f64>("energy_hp_total");
+    gateway.child(hg1);
+    // The same Home Assistant IDs as `energy_hp_total` of `hg1`: a warning,
+    // not an error, as the topics differ.
+    gateway.sensor::<f64>("hg1_energy_hp_total");
+    let _running = gateway
+        .start(settings(&broker).home_assistant())
+        .await
+        .unwrap();
+
+    let topic = "homeassistant/device/thermagate_hg1/config";
+    let payload: Json = serde_json::from_str(&retained(&broker, topic).unwrap()).unwrap();
+    let component = &payload["components"]["energy_hp_total"];
+    assert_eq!(component["unique_id"], "thermagate_hg1_energy_hp_total");
+    assert_eq!(
+        component["default_entity_id"],
+        "sensor.thermagate_hg1_energy_hp_total"
+    );
+    assert_eq!(
+        payload["device"]["identifiers"],
+        json!(["heinzel_thermagate_hg1"])
     );
 }
 
@@ -617,7 +648,7 @@ async fn rejects_duplicate_children() {
     gateway.child(Dev::builder("hc1"));
     gateway.child(Dev::builder("hc1"));
     let result = gateway.start(settings(&broker)).await;
-    assert!(matches!(result, Err(Error::DuplicateDevice(id)) if id == "gateway-hc1"));
+    assert!(matches!(result, Err(Error::DuplicateDevice(id)) if id == "gateway_hc1"));
 }
 
 mod hass {
@@ -691,7 +722,7 @@ mod hass {
             &retained(&broker, "homeassistant/device/wallbox/config").unwrap(),
         )
         .unwrap();
-        assert_eq!(payload["device"]["identifiers"], json!(["heinzel-wallbox"]));
+        assert_eq!(payload["device"]["identifiers"], json!(["heinzel_wallbox"]));
         assert_eq!(payload["origin"]["name"], "heinzel");
         assert_eq!(
             payload["availability"],
@@ -764,24 +795,24 @@ mod hass {
         let _running = start(gateway, &broker).await;
 
         let payload: Json = serde_json::from_str(
-            &retained(&broker, "homeassistant/device/gateway-hc1/config").unwrap(),
+            &retained(&broker, "homeassistant/device/gateway_hc1/config").unwrap(),
         )
         .unwrap();
         assert_eq!(
             payload["device"]["identifiers"],
-            json!(["heinzel-gateway-hc1"])
+            json!(["heinzel_gateway_hc1"])
         );
-        assert_eq!(payload["device"]["via_device"], "heinzel-gateway");
+        assert_eq!(payload["device"]["via_device"], "heinzel_gateway");
         assert_eq!(payload["availability"][0]["topic"], "gateway/availability");
         assert_eq!(
             payload["components"]["flow"]["state_topic"],
-            "gateway-hc1/flow"
+            "gateway_hc1/flow"
         );
         let valve: Json = serde_json::from_str(
-            &retained(&broker, "homeassistant/device/gateway-hc1-valve/config").unwrap(),
+            &retained(&broker, "homeassistant/device/gateway_hc1_valve/config").unwrap(),
         )
         .unwrap();
-        assert_eq!(valve["device"]["via_device"], "heinzel-gateway-hc1");
+        assert_eq!(valve["device"]["via_device"], "heinzel_gateway_hc1");
     }
 
     #[tokio::test]

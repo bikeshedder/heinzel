@@ -107,13 +107,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let remote = handle.client().clone();
     tokio::spawn(async move {
         for (topic, payload) in [
-            ("thermagate-dhw1/hot-water-setpoint", "52.5"),
-            ("thermagate-dhw1/hot-water-setpoint", "90"),
-            ("thermagate-hc2/room-setpoint", "22"),
-            ("thermagate/operating-mode", "heating"),
-            ("thermagate/operating-mode", "turbo"),
-            ("thermagate-hg1/quiet-mode", "true"),
-            ("thermagate-hc1/flow-temperature", "20"),
+            ("thermagate_dhw1/hot_water_setpoint", "52.5"),
+            ("thermagate_dhw1/hot_water_setpoint", "90"),
+            ("thermagate_hc2/room_setpoint", "22"),
+            ("thermagate/operating_mode", "heating"),
+            ("thermagate/operating_mode", "turbo"),
+            ("thermagate_hg1/quiet_mode", "true"),
+            ("thermagate_hc1/flow_temperature", "20"),
         ] {
             tokio::time::sleep(Duration::from_millis(200)).await;
             println!("> {topic} = {payload}");
