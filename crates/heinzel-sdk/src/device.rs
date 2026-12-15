@@ -8,7 +8,7 @@ use std::{
 
 use heinzel_mqtt::{Client, ConnectionEvent, ConnectionState, LastWill, QoS};
 use tokio::{
-    sync::mpsc,
+    sync::{Notify, mpsc},
     task::JoinHandle,
     time::{Duration, Instant},
 };
@@ -16,6 +16,7 @@ use tracing::{debug, info, warn};
 
 use crate::{
     Error, Info, Settings,
+    drops::DropLog,
     entity::{
         AnyEntity, Button, Control, Entity, EntityBuilder, Kind, Link, Press, Rejected, Sensor,
         State,
@@ -27,6 +28,9 @@ use crate::{
 
 /// Commands buffered before the device stops reading from the broker.
 const COMMAND_CAPACITY: usize = 64;
+
+/// How often values that couldn't be handed to the client are retried.
+const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 
 /// The availability of the root device and its children, published retained;
 /// Home Assistant's default payloads.
@@ -206,6 +210,9 @@ struct Shared<C> {
     commands: Option<mpsc::Sender<C>>,
     restore_timeout: Duration,
     hass: Option<crate::settings::HomeAssistant>,
+    drops: Arc<DropLog>,
+    /// Wakes [`retry_dropped`] when a value was dropped.
+    retry: Arc<Notify>,
 }
 
 impl<C> Shared<C> {
@@ -401,6 +408,7 @@ impl<D: Device> DeviceBuilder<D> {
             .await?;
 
         // Restored values arrive as commands before anyone reads them.
+        let root_id = nodes[0].id.clone();
         let restoring = nodes
             .iter()
             .flat_map(|node| &node.entities)
@@ -414,6 +422,8 @@ impl<D: Device> DeviceBuilder<D> {
             nodes,
             restore_timeout,
             hass,
+            drops: Arc::new(DropLog::new(root_id)),
+            retry: Arc::new(Notify::new()),
         });
         for node in &shared.nodes {
             for entity in node.entities.iter().filter(|e| !e.restore_pending()) {
@@ -456,11 +466,14 @@ impl<D: Device> DeviceBuilder<D> {
         shared.announce().await;
         info!(device = %shared.root().id, "ready");
 
-        let mut tasks = vec![tokio::spawn(follow_connection(
-            shared.clone(),
-            events,
-            initial_connect_pending,
-        ))];
+        let mut tasks = vec![
+            tokio::spawn(follow_connection(
+                shared.clone(),
+                events,
+                initial_connect_pending,
+            )),
+            tokio::spawn(retry_dropped(shared.clone())),
+        ];
         if let Some(subscription) = commands {
             tasks.push(tokio::spawn(route_commands(shared.clone(), subscription)));
         }
@@ -645,6 +658,8 @@ impl<C: Send + 'static> Shared<C> {
         entity.attach(Link {
             client: self.client.clone(),
             topic: node.topics.state(entity.id()),
+            drops: self.drops.clone(),
+            retry: self.retry.clone(),
         });
     }
 
@@ -733,6 +748,9 @@ impl<C: Send + 'static> Shared<C> {
             let client = &self.client;
             for node in &self.nodes {
                 for entity in &node.entities {
+                    // Before reading the value: a value dropped from now on
+                    // is retried.
+                    entity.take_dirty();
                     if let Some(payload) = entity.payload() {
                         client
                             .publish(
@@ -756,8 +774,9 @@ impl<C: Send + 'static> Shared<C> {
                 .await
         }
         .await;
-        if let Err(err) = result {
-            warn!(device = %root.id, %err, "cannot announce the device");
+        match result {
+            Ok(()) => self.drops.sent(),
+            Err(err) => warn!(device = %root.id, %err, "cannot announce the device"),
         }
     }
 
@@ -805,6 +824,37 @@ async fn route_commands<C: Send + 'static>(
                 }
             }
             Err(err) => warn!(topic = %message.topic, %err, "ignoring command"),
+        }
+    }
+}
+
+/// Sends the values that couldn't be handed to the client again, e.g.
+/// after a burst larger than the client's queue, waiting for room in the
+/// queue; every [`RETRY_INTERVAL`] until all are sent. After a reconnect,
+/// `announce` sends them anyway.
+async fn retry_dropped<C: Send + 'static>(shared: Arc<Shared<C>>) {
+    loop {
+        shared.retry.notified().await;
+        loop {
+            tokio::time::sleep(RETRY_INTERVAL).await;
+            let mut dropped = false;
+            for entity in shared.nodes.iter().flat_map(|node| &node.entities) {
+                let Some(retry) = entity.retry() else {
+                    continue;
+                };
+                let result = retry
+                    .client
+                    .publish(&*retry.topic, retry.payload, QoS::AtLeastOnce, true)
+                    .await;
+                match &result {
+                    Ok(()) => shared.drops.sent(),
+                    Err(err) => shared.drops.dropped(&retry.topic, err),
+                }
+                dropped |= entity.retried(retry.version, result.is_ok());
+            }
+            if !dropped {
+                break;
+            }
         }
     }
 }

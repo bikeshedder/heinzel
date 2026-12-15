@@ -7,6 +7,7 @@
 
 mod device;
 mod discovery;
+mod drops;
 mod entities;
 mod entity;
 mod error;

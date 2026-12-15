@@ -12,14 +12,21 @@ use std::{
     fmt,
     marker::PhantomData,
     ops::RangeInclusive,
-    sync::{Arc, Mutex, MutexGuard, OnceLock},
+    sync::{
+        Arc, Mutex, MutexGuard, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use heinzel_hass::{StateClass, Unit};
-use heinzel_mqtt::{Client, Error as MqttError, QoS};
+use heinzel_mqtt::{Client, QoS};
+use tokio::sync::Notify;
 use tracing::{debug, warn};
 
-use crate::value::{Datatype, DeviceClass, DynValue, InvalidValue, NoDeviceClass, Numeric, Value};
+use crate::{
+    drops::DropLog,
+    value::{Datatype, DeviceClass, DynValue, InvalidValue, NoDeviceClass, Numeric, Value},
+};
 
 /// What kind of entity it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,21 +168,37 @@ impl Spec {
 pub(crate) struct Link {
     pub client: Client,
     pub topic: String,
+    /// Shared by the device tree.
+    pub drops: Arc<DropLog>,
+    /// Wakes the task that retries dropped values.
+    pub retry: Arc<Notify>,
 }
 
 impl Link {
-    fn send(&self, payload: String) {
+    /// Hands `payload` to the client; whether it was queued.
+    fn send(&self, payload: String) -> bool {
         match self
             .client
             .try_publish(self.topic.clone(), payload, QoS::AtLeastOnce, true)
         {
-            Ok(()) => {}
-            Err(MqttError::QueueFull) => {
-                warn!(topic = %self.topic, "outgoing queue full; value is republished after the next reconnect");
+            Ok(()) => {
+                self.drops.sent();
+                true
             }
-            Err(err) => debug!(topic = %self.topic, %err, "cannot publish"),
+            Err(err) => {
+                self.drops.dropped(&self.topic, &err);
+                false
+            }
         }
     }
+}
+
+/// A value to send again, see [`AnyEntity::retry`].
+pub(crate) struct Retry {
+    pub client: Client,
+    pub topic: String,
+    pub payload: String,
+    pub version: u64,
 }
 
 /// Why a command or a retained value was not accepted.
@@ -207,6 +230,8 @@ pub(crate) struct Entity<T> {
     /// Checks the range.
     validate: Mutex<Option<Validator<T>>>,
     link: OnceLock<Link>,
+    /// The last value couldn't be handed to the client; retried.
+    dirty: AtomicBool,
 }
 
 /// The value of an entity.
@@ -238,6 +263,9 @@ impl<T: Value> Current<T> {
 
 struct EntityState<T> {
     value: Current<T>,
+    /// Counts the changes of `value`, so a retry can tell whether it sent
+    /// the current one.
+    version: u64,
     restore: Restore<T>,
 }
 
@@ -253,10 +281,12 @@ impl<T: Value> Entity<T> {
             spec: OnceLock::new(),
             state: Mutex::new(EntityState {
                 value: Current::Unset,
+                version: 0,
                 restore: Restore::No,
             }),
             validate: Mutex::new(None),
             link: OnceLock::new(),
+            dirty: AtomicBool::new(false),
         })
     }
 
@@ -270,15 +300,14 @@ impl<T: Value> Entity<T> {
 
     fn publish(&self, value: T) {
         let mut state = lock(&self.state);
-        if state.value.value() == Some(&value) {
+        if state.value.value() == Some(&value) && !self.dirty.load(Ordering::Acquire) {
             return;
         }
         // Sent under the lock, so concurrent publishes reach the broker in
         // the order they are cached.
-        if let Some(link) = self.link.get() {
-            link.send(value.encode());
-        }
+        self.send(value.encode(), true);
         state.value = Current::Value(value);
+        state.version += 1;
     }
 
     /// Publishes unknown: deletes the retained value. Not for text, where
@@ -289,13 +318,27 @@ impl<T: Value> Entity<T> {
             return;
         }
         let mut state = lock(&self.state);
-        if matches!(state.value, Current::Unknown) {
+        if matches!(state.value, Current::Unknown) && !self.dirty.load(Ordering::Acquire) {
             return;
         }
-        if let Some(link) = self.link.get() {
-            link.send(String::new());
-        }
+        self.send(String::new(), true);
         state.value = Current::Unknown;
+        state.version += 1;
+    }
+
+    /// Hands `payload` to the client if attached; marks the entity dirty if
+    /// that fails, and with `wake`, wakes the retry task. Called under the
+    /// state lock. Whether it is dirty now.
+    fn send(&self, payload: String, wake: bool) -> bool {
+        let Some(link) = self.link.get() else {
+            return false;
+        };
+        let dropped = !link.send(payload);
+        self.dirty.store(dropped, Ordering::Release);
+        if dropped && wake {
+            link.retry.notify_one();
+        }
+        dropped
     }
 
     /// Whether the entity is free text, frozen or not.
@@ -352,6 +395,14 @@ pub(crate) trait AnyEntity: Send + Sync {
     /// broker. Returns the new payload if the value changed.
     fn restore(&self, retained: Option<&str>, done: bool) -> Option<String>;
     fn attach(&self, link: Link);
+    /// The current value to send again if the last one was dropped.
+    fn retry(&self) -> Option<Retry>;
+    /// The value of `retry` with `version` was sent (`sent`) or not; whether
+    /// the entity needs another retry.
+    fn retried(&self, version: u64, sent: bool) -> bool;
+    /// Forgets that the last value was dropped, before announcing the
+    /// current one.
+    fn take_dirty(&self);
 }
 
 impl<T: Value> AnyEntity for Entity<T> {
@@ -413,11 +464,39 @@ impl<T: Value> AnyEntity for Entity<T> {
         let value = value.filter(|value| state.value.value() != Some(value))?;
         let payload = value.encode();
         state.value = Current::Value(value);
+        state.version += 1;
         Some(payload)
     }
 
     fn attach(&self, link: Link) {
         let _ = self.link.set(link);
+    }
+
+    fn retry(&self) -> Option<Retry> {
+        if !self.dirty.load(Ordering::Acquire) {
+            return None;
+        }
+        let link = self.link.get()?;
+        let state = lock(&self.state);
+        Some(Retry {
+            client: link.client.clone(),
+            topic: link.topic.clone(),
+            payload: state.value.payload().unwrap_or_default(),
+            version: state.version,
+        })
+    }
+
+    fn retried(&self, version: u64, sent: bool) -> bool {
+        let state = lock(&self.state);
+        // A newer value may have been sent before the retried one: send it
+        // again, too.
+        let dirty = !sent || state.version != version;
+        self.dirty.store(dirty, Ordering::Release);
+        dirty
+    }
+
+    fn take_dirty(&self) {
+        self.dirty.store(false, Ordering::Release);
     }
 }
 

@@ -3,11 +3,12 @@
 //! `HEINZEL_REQUIRE_MOSQUITTO` is set (as in CI).
 
 use std::{
+    collections::HashMap,
     future::Future,
     net::TcpListener,
     path::{Path, PathBuf},
     process::Stdio,
-    sync::OnceLock,
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 
@@ -169,4 +170,142 @@ async fn restores_once_the_broker_is_reachable() {
         value.payload, "false",
         "the default never reached the broker"
     );
+}
+
+/// The log of the current thread, i.e. of a test and its device.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Log {
+    /// Captures the log until the guard is dropped.
+    fn capture(&self) -> tracing::subscriber::DefaultGuard {
+        let log = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || log.clone())
+            .with_ansi(false)
+            .with_max_level(tracing::Level::INFO)
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    fn count(&self, text: &str) -> usize {
+        String::from_utf8_lossy(&self.0.lock().unwrap())
+            .matches(text)
+            .count()
+    }
+}
+
+/// The retained values of a device by topic.
+async fn retained_values(observer: &Client, device: &str) -> HashMap<String, String> {
+    let mut values = observer
+        .subscribe(format!("{device}/state/#"), QoS::AtLeastOnce)
+        .await
+        .unwrap();
+    let mut retained = HashMap::new();
+    while let Ok(Some(message)) = timeout(Duration::from_millis(200), values.recv()).await {
+        if message.retain {
+            let payload = String::from_utf8(message.payload.to_vec()).unwrap();
+            retained.insert(message.topic.to_string(), payload);
+        }
+    }
+    retained
+}
+
+/// Waits until all `sensors` of `lamp` have `value` on the broker.
+async fn wait_for_retained(observer: &Client, sensors: usize, value: &str) {
+    within(async {
+        loop {
+            let retained = retained_values(observer, "lamp").await;
+            eprintln!(
+                "DEBUG {} {:?}",
+                retained.len(),
+                retained.get("lamp/state/s0")
+            );
+            if (0..sensors).all(|i| {
+                retained
+                    .get(&format!("lamp/state/s{i}"))
+                    .map(String::as_str)
+                    == Some(value)
+            }) {
+                break;
+            }
+        }
+    })
+    .await;
+}
+
+/// A lamp with `count` sensors and a tiny outgoing queue.
+async fn many_sensors(port: u16, count: usize) -> (Vec<State<u32>>, Running<Lamp>) {
+    let mut builder = Lamp::builder("lamp");
+    let sensors = (0..count)
+        .map(|i| builder.sensor(format!("s{i}")).into())
+        .collect();
+    let mut device_options = options("", port);
+    device_options.request_capacity = 2;
+    device_options.reconnect_min = Duration::from_millis(100);
+    let running = builder.start(Settings::from(device_options)).await.unwrap();
+    (sensors, running)
+}
+
+/// A burst larger than the outgoing queue while connected: the dropped
+/// values are sent again, and the outage is logged once.
+#[tokio::test]
+async fn retries_values_dropped_by_a_full_queue() {
+    let log = Log::default();
+    let _capture = log.capture();
+    let port = free_port();
+    let Some(broker) = Mosquitto::start_on(port).await else {
+        return;
+    };
+    let (sensors, Running { handle, .. }) = many_sensors(port, 20).await;
+    let observer = broker.connect("observer").await;
+
+    // Without yielding, so the client can't send anything in between.
+    for round in 0..10 {
+        for sensor in &sensors {
+            sensor.publish(round);
+        }
+    }
+    wait_for_retained(&observer, sensors.len(), "9").await;
+    assert_eq!(log.count("dropping values until it works again"), 1);
+    assert_eq!(log.count("publishing resumed"), 1);
+    handle.stop().await;
+}
+
+/// Values published while the broker is down reach it after the reconnect.
+#[tokio::test]
+async fn publishes_the_current_values_after_an_outage() {
+    let log = Log::default();
+    let _capture = log.capture();
+    let port = free_port();
+    let Some(broker) = Mosquitto::start_on(port).await else {
+        return;
+    };
+    let (sensors, Running { handle, .. }) = many_sensors(port, 20).await;
+    for sensor in &sensors {
+        sensor.publish(1);
+    }
+
+    drop(broker);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    for sensor in &sensors {
+        sensor.publish(2);
+    }
+    let broker = Mosquitto::start_on(port).await.unwrap();
+    let observer = broker.connect("observer").await;
+    wait_for_retained(&observer, sensors.len(), "2").await;
+    assert_eq!(log.count("dropping values until it works again"), 1);
+    assert_eq!(log.count("publishing resumed"), 1);
+    handle.stop().await;
 }

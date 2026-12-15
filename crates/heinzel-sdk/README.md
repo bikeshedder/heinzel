@@ -161,7 +161,9 @@ it) and `id = "…"`.
   get the state class `measurement`, energy `total_increasing`. The
   vocabulary is Home Assistant's (`heinzel_sdk::vocabulary`).
 - **`publish` never blocks** and only sends changes. Values published before
-  the start or while disconnected are sent when the device (re)connects.
+  the start or while disconnected are sent when the device (re)connects;
+  values the client's outgoing queue couldn't take are sent again within a
+  second. An outage is logged once, when it starts and when it ends.
 - **`clear()`** publishes that a value is unknown, e.g. a sensor that isn't
   connected: it deletes the retained value, so nothing stale stays on the
   broker, and Home Assistant shows the entity as unknown (its components
