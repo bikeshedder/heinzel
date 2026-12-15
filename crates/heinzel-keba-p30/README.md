@@ -17,12 +17,12 @@ plain text.
 
 | Entity | Topic | Payload |
 |---|---|---|
-| Charging state | `<id>/charging_state` | `start-up`, `not-ready`, `ready`, `active`, `error`, `suspended` |
-| Cable state | `<id>/cable_state` | `no-cable`, `charging-station`, `charging-station-locked`, `vehicle`, `vehicle-locked` |
-| Power | `<id>/active_power` | W |
-| Total energy | `<id>/total_energy` | Wh |
-| Charging enabled | `<id>/enabled`, set via `<id>/enabled/set` | `true`, `false` |
-| Charging current | `<id>/charging_current`, set via `<id>/charging_current/set` | mA, 6000 up to the wallbox's maximum, steps of 100 |
+| Charging state | `<id>/state/charging_state` | `start-up`, `not-ready`, `ready`, `active`, `error`, `suspended` |
+| Cable state | `<id>/state/cable_state` | `no-cable`, `charging-station`, `charging-station-locked`, `vehicle`, `vehicle-locked` |
+| Power | `<id>/state/active_power` | W |
+| Total energy | `<id>/state/total_energy` | Wh |
+| Charging enabled | `<id>/state/enabled`, set via `<id>/command/enabled` | `true`, `false` |
+| Charging current | `<id>/state/charging_current`, set via `<id>/command/charging_current` | mA, 6000 up to the wallbox's maximum, steps of 100 |
 
 `<id>/availability` is `online` while the integration runs.
 

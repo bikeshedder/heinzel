@@ -132,10 +132,10 @@ async fn fields_become_entities_and_commands() {
     send(
         &broker,
         &[
-            ("wallbox/enabled/set", "false"),
-            ("wallbox/charging_current/set", "20000"),
-            ("wallbox/charging_current/set", "10000"),
-            ("wallbox/unlock/set", "PRESS"),
+            ("wallbox/command/enabled", "false"),
+            ("wallbox/command/charging_current", "20000"),
+            ("wallbox/command/charging_current", "10000"),
+            ("wallbox/command/unlock", "PRESS"),
         ],
     )
     .await;
@@ -192,7 +192,10 @@ async fn groups_compose_into_a_device() {
 
     send(
         &broker,
-        &[("board/relay_1/set", "true"), ("board/relay_2/set", "true")],
+        &[
+            ("board/command/relay_1", "true"),
+            ("board/command/relay_2", "true"),
+        ],
     )
     .await;
     assert_eq!(
@@ -246,7 +249,7 @@ async fn derived_children() {
     let Running { mut commands, .. } = start(gateway, &broker).await;
     hc1.flow.publish(34.5);
 
-    send(&broker, &[("gateway_hc1/setpoint/set", "21.5")]).await;
+    send(&broker, &[("gateway/command/hc1/setpoint", "21.5")]).await;
     assert_eq!(received(&mut commands).await, [Command::Setpoint(21.5)]);
     assert_eq!(
         discovery(&broker, "gateway_hc1")["device"]["via_device"],

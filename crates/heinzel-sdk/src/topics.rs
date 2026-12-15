@@ -1,59 +1,68 @@
-//! The topic layout of a device.
+//! The topic layout of a device and its children.
 //!
 //! ```text
-//! <device>/availability       online | offline (retained, root only)
-//! <device>/<entity>           value (retained)
-//! <device>/<entity>/set       commands (not retained)
+//! <root>/availability                 online | offline (retained)
+//! <root>/state/<entity>               value (retained)
+//! <root>/command/<entity>             commands (not retained)
+//! <root>/state/<child>/<entity>       a child's value
+//! <root>/command/<child>/<entity>     a child's commands
 //! ```
 //!
-//! Topics have no global prefix, like those of ESPHome or zigbee2mqtt. The
-//! availability uses Home Assistant's default payloads. Everything
-//! topic-related lives here.
+//! States and commands each have a subtree, like Home Assistant's
+//! `state_topic` and `command_topic`; below them, the path follows the tree
+//! of devices. IDs never share a level with `availability`, `state` or
+//! `command`, so no ID is reserved. Topics have no global prefix, like those
+//! of ESPHome or zigbee2mqtt. The availability uses Home Assistant's default
+//! payloads. Everything topic-related lives here.
 
 use crate::id::Id;
 
-/// The last level of the availability topic, so no entity ID.
-pub(crate) const AVAILABILITY: &str = "availability";
-
 pub(crate) struct Topics {
-    /// `<device>/`
-    prefix: String,
+    /// `<root>/`
+    root: String,
+    /// The path of the device below the root, `""` for the root itself,
+    /// `hc1/valve/` for child `valve` of child `hc1`.
+    path: String,
 }
 
 impl Topics {
-    pub fn new(device: &Id) -> Self {
+    /// The topics of the root device `root`.
+    pub fn root(root: &Id) -> Self {
         Self {
-            prefix: format!("{device}/"),
+            root: format!("{root}/"),
+            path: String::new(),
         }
     }
 
-    pub fn availability(&self) -> String {
-        format!("{}{AVAILABILITY}", self.prefix)
+    /// The topics of `child`, a child of the device of `self`.
+    pub fn child(&self, child: &Id) -> Self {
+        Self {
+            root: self.root.clone(),
+            path: format!("{}{child}/", self.path),
+        }
     }
 
-    pub fn entity(&self, entity: &str) -> String {
-        format!("{}{entity}", self.prefix)
+    /// The availability of the whole tree.
+    pub fn availability(&self) -> String {
+        format!("{}availability", self.root)
+    }
+
+    pub fn state(&self, entity: &str) -> String {
+        format!("{}state/{}{entity}", self.root, self.path)
     }
 
     pub fn command(&self, entity: &str) -> String {
-        format!("{}{entity}/set", self.prefix)
+        format!("{}command/{}{entity}", self.root, self.path)
     }
 
-    /// Filter for the values of all entities (and the availability).
-    pub fn values(&self) -> String {
-        format!("{}+", self.prefix)
+    /// Filter for the values of the whole tree.
+    pub fn states(&self) -> String {
+        format!("{}state/#", self.root)
     }
 
-    /// Filter for the commands of all entities.
+    /// Filter for the commands of the whole tree.
     pub fn commands(&self) -> String {
-        format!("{}+/set", self.prefix)
-    }
-
-    /// The entity ID of a value topic.
-    pub fn entity_id<'a>(&self, topic: &'a str) -> Option<&'a str> {
-        topic
-            .strip_prefix(&self.prefix)
-            .filter(|id| *id != AVAILABILITY && !id.contains('/'))
+        format!("{}command/#", self.root)
     }
 }
 
@@ -63,12 +72,28 @@ mod tests {
 
     #[test]
     fn layout() {
-        let topics = Topics::new(&Id::new("keba").unwrap());
-        assert_eq!(topics.availability(), "keba/availability");
-        assert_eq!(topics.entity("power"), "keba/power");
-        assert_eq!(topics.command("enabled"), "keba/enabled/set");
-        assert_eq!(topics.entity_id("keba/power"), Some("power"));
-        assert_eq!(topics.entity_id("keba/availability"), None);
-        assert_eq!(topics.entity_id("other/power"), None);
+        let id = |id| Id::new(id).unwrap();
+        let root = Topics::root(&id("thermagate"));
+        assert_eq!(root.availability(), "thermagate/availability");
+        assert_eq!(root.state("bus"), "thermagate/state/bus");
+        assert_eq!(root.command("mode"), "thermagate/command/mode");
+        assert_eq!(root.states(), "thermagate/state/#");
+        assert_eq!(root.commands(), "thermagate/command/#");
+
+        let hc1 = root.child(&id("hc1"));
+        assert_eq!(hc1.availability(), "thermagate/availability");
+        assert_eq!(hc1.state("flow"), "thermagate/state/hc1/flow");
+        assert_eq!(hc1.command("setpoint"), "thermagate/command/hc1/setpoint");
+        assert_eq!(hc1.commands(), "thermagate/command/#");
+
+        let valve = hc1.child(&id("valve"));
+        assert_eq!(
+            valve.state("position"),
+            "thermagate/state/hc1/valve/position"
+        );
+        assert_eq!(
+            valve.command("position"),
+            "thermagate/command/hc1/valve/position"
+        );
     }
 }

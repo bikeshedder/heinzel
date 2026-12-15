@@ -203,7 +203,7 @@ mod tests {
             assert_eq!(component["unique_id"], format!("relays_{entity}").as_str());
             assert_eq!(
                 component["command_topic"],
-                format!("relays/{entity}/set").as_str()
+                format!("relays/command/{entity}").as_str()
             );
         }
         handle.stop().await;
@@ -224,7 +224,7 @@ mod tests {
             .unwrap();
         broker
             .connect(&Options::new("observer", "memory"))
-            .publish("relays/relay_2/set", "true", QoS::AtLeastOnce, false)
+            .publish("relays/command/relay_2", "true", QoS::AtLeastOnce, false)
             .await
             .unwrap();
         let Switch { channel, on } = commands.recv().await.unwrap();

@@ -18,9 +18,9 @@ plain numbers.
 
 | Entity | Topic | OBIS | Unit |
 |---|---|---|---|
-| Energy import | `<id>/energy_import` | 1.8.0 | Wh |
-| Energy export | `<id>/energy_export` | 2.8.0 | Wh |
-| Power | `<id>/power` | 16.7.0 | W, negative while feeding in |
+| Energy import | `<id>/state/energy_import` | 1.8.0 | Wh |
+| Energy export | `<id>/state/energy_export` | 2.8.0 | Wh |
+| Power | `<id>/state/power` | 16.7.0 | W, negative while feeding in |
 
 Values are scaled with the scaler the meter sends. Only changes are
 published. Meters that don't send a value (e.g. 2.8.0 without a feed-in)

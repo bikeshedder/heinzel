@@ -112,10 +112,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let remote = handle.client().clone();
     tokio::spawn(async move {
         for (topic, payload) in [
-            ("keba_garage/charging_current/set", "10000"),
-            ("keba_garage/charging_current/set", "20000"),
-            ("keba_garage/enabled/set", "false"),
-            ("keba_garage/unlock_plug/set", "PRESS"),
+            ("keba_garage/command/charging_current", "10000"),
+            ("keba_garage/command/charging_current", "20000"),
+            ("keba_garage/command/enabled", "false"),
+            ("keba_garage/command/unlock_plug", "PRESS"),
         ] {
             tokio::time::sleep(Duration::from_millis(300)).await;
             println!("> {topic} {payload}");
@@ -166,7 +166,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// Prints what other programs see on the broker.
 async fn show_retained(client: &Client, device: &str) {
     let mut all = client
-        .subscribe(format!("{device}/+"), QoS::AtLeastOnce)
+        .subscribe(format!("{device}/#"), QoS::AtLeastOnce)
         .await
         .expect("subscribe");
     println!("\nretained on the broker:");

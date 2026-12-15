@@ -139,7 +139,7 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         let value = |entity: &str| {
             broker
-                .retained(&format!("meter/{entity}"))
+                .retained(&format!("meter/state/{entity}"))
                 .map(|message| String::from_utf8_lossy(&message.payload).into_owned())
         };
         assert_eq!(value("energy_import").as_deref(), Some("8189594.9"));

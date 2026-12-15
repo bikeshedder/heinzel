@@ -220,6 +220,7 @@ adds the child and returns its struct. Children:
 - are devices of their own, with their ID prefixed by the parent's
   (`thermagate_hc1`) and, in Home Assistant, their own device linked to the
   parent (`via_device`);
+- publish below the parent's topics (`thermagate/state/hc1/<entity>`);
 - share the connection and the lifecycle of the started device: only it has
   an availability, and the children are available while it is `online`;
 - send their commands to its `Commands` (`child_with` maps them);
@@ -252,13 +253,24 @@ publishes all values, the Home Assistant discovery (if enabled) and
 publishes `offline` and ends `Commands`.
 
 ```text
-<device>/availability       online | offline (retained, not for children)
-<device>/<entity>           value (retained)
-<device>/<entity>/set       commands
+<device>/availability                   online | offline (retained)
+<device>/state/<entity>                 value (retained)
+<device>/command/<entity>               commands
+<device>/state/<child>/<entity>         a child's value
+<device>/command/<child>/<entity>       a child's commands
 ```
 
-Topics have no global prefix, and the availability uses Home Assistant's
-default payloads. The entity ID `availability` is reserved.
+States and commands each have a subtree, like Home Assistant's
+`state_topic` and `command_topic`; below them, the path follows the
+children (`thermagate/state/hc1/valve/position`). IDs never share a level
+with `availability`, `state` or `command`, so no ID is reserved; an entity
+just can't have the ID of a child of its device.
+
+One subscription receives the commands of the whole tree
+(`<device>/command/#`). With a broker that checks access, devices need to
+write `<device>/#`, and whoever sends commands, e.g. Home Assistant, to write
+`+/command/#`. Topics have no global prefix, and the availability uses Home
+Assistant's default payloads.
 
 ## Home Assistant
 

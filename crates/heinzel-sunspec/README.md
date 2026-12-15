@@ -19,8 +19,8 @@ plain numbers.
 
 | Entity | Topic | Unit | Point |
 |---|---|---|---|
-| Energy | `<id>/energy` | Wh | `WH` (lifetime production) |
-| Power | `<id>/power` | W | `W` (AC power) |
+| Energy | `<id>/state/energy` | Wh | `WH` (lifetime production) |
+| Power | `<id>/state/power` | W | `W` (AC power) |
 
 Points the inverter doesn't implement are not published. Only changes are
 published. The integration exits on a Modbus error, after publishing

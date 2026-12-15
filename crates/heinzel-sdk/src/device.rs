@@ -21,7 +21,7 @@ use crate::{
         State,
     },
     id::Id,
-    topics::{AVAILABILITY, Topics},
+    topics::Topics,
     value::{DynValue, Value},
 };
 
@@ -433,18 +433,16 @@ impl<D: Device> DeviceBuilder<D> {
             }
         }
 
-        let mut subscriptions = Vec::new();
-        for node in &shared.nodes {
-            let topic = node.topics.commands();
-            let has_routes = node.entities.iter().any(|entity| {
+        // One subscription for the commands of the whole tree.
+        let commands = match shared.routes.is_empty() {
+            true => None,
+            false => Some(
                 shared
-                    .routes
-                    .contains_key(&node.topics.command(entity.id()))
-            });
-            if has_routes {
-                subscriptions.push(shared.client.subscribe(topic, QoS::AtLeastOnce).await?);
-            }
-        }
+                    .client
+                    .subscribe(shared.root().topics.commands(), QoS::AtLeastOnce)
+                    .await?,
+            ),
+        };
         let hass_status = match shared.hass_prefix {
             Some(_) => Some(
                 shared
@@ -463,7 +461,7 @@ impl<D: Device> DeviceBuilder<D> {
             events,
             initial_connect_pending,
         ))];
-        for subscription in subscriptions {
+        if let Some(subscription) = commands {
             tasks.push(tokio::spawn(route_commands(shared.clone(), subscription)));
         }
         if let Some(status) = hass_status {
@@ -494,37 +492,48 @@ impl<D: Device> fmt::Debug for DeviceBuilder<D> {
 
 /// Checks the IDs and the entities of `definition` and its descendants and
 /// appends them to `nodes`, their routes to `routes` by command topic.
-/// Returns the full ID.
+/// `parent` is the index of the parent in `nodes`. Returns the full ID.
 fn flatten<C>(
     definition: Definition<C>,
-    parent: Option<&Id>,
+    parent: Option<usize>,
     nodes: &mut Vec<Node>,
     routes: &mut HashMap<String, Route<C>>,
 ) -> Result<Id, Error> {
     let own = Id::new(definition.id)?;
-    let id = match parent {
-        None => own,
-        Some(parent) => Id::new(format!("{parent}_{own}"))?,
+    let (id, topics) = match parent {
+        None => (own.clone(), Topics::root(&own)),
+        Some(parent) => {
+            let parent = &nodes[parent];
+            (
+                Id::new(format!("{}_{own}", parent.id))?,
+                parent.topics.child(&own),
+            )
+        }
     };
+    // Also two devices in different places (`hc1_valve` and child `valve` of
+    // `hc1`): their topics differ, but not their Home Assistant discovery.
     if nodes.iter().any(|node| node.id == id) {
         return Err(Error::DuplicateDevice(id.to_string()));
     }
     let mut seen = HashSet::new();
     for entity in &definition.entities {
         Id::new(entity.id())?;
-        if entity.id() == AVAILABILITY {
-            return Err(Error::InvalidEntity {
-                device: id.to_string(),
-                entity: entity.id().to_owned(),
-                reason: format!(
-                    "the ID {AVAILABILITY:?} is reserved for the device's availability"
-                ),
-            });
-        }
         if !seen.insert(entity.id()) {
             return Err(Error::DuplicateEntity {
                 device: id.to_string(),
                 entity: entity.id().to_owned(),
+            });
+        }
+        if definition
+            .children
+            .iter()
+            .any(|child| child.id == entity.id())
+        {
+            return Err(Error::InvalidEntity {
+                device: id.to_string(),
+                entity: entity.id().to_owned(),
+                reason: "a child device has the same ID, and its topics start with the entity's"
+                    .to_owned(),
             });
         }
         entity.freeze().map_err(|reason| Error::InvalidEntity {
@@ -534,21 +543,20 @@ fn flatten<C>(
         })?;
     }
 
-    let topics = Topics::new(&id);
     for (entity, route) in definition.routes {
         routes.insert(topics.command(&entity), route);
     }
     let index = nodes.len();
     nodes.push(Node {
         id: id.clone(),
-        parent: parent.cloned(),
+        parent: parent.map(|parent| nodes[parent].id.clone()),
         children: Vec::new(),
         info: definition.info,
         topics,
         entities: definition.entities,
     });
     for child in definition.children {
-        let child = flatten(child, Some(&id), nodes, routes)?;
+        let child = flatten(child, Some(index), nodes, routes)?;
         nodes[index].children.push(child);
     }
     Ok(id)
@@ -623,7 +631,7 @@ impl<C: Send + 'static> Shared<C> {
     fn attach(&self, node: &Node, entity: &dyn AnyEntity) {
         entity.attach(Link {
             client: self.client.clone(),
-            topic: node.topics.entity(entity.id()),
+            topic: node.topics.state(entity.id()),
         });
     }
 
@@ -638,45 +646,40 @@ impl<C: Send + 'static> Shared<C> {
     /// retained values or their defaults; controls send them as commands.
     /// Needs the connection.
     async fn restore(&self) -> Result<(), Error> {
+        // In the order of the definition, with their state topics.
+        let pending: Vec<(String, &Node, &Arc<dyn AnyEntity>)> = self
+            .nodes
+            .iter()
+            .flat_map(|node| node.entities.iter().map(move |entity| (node, entity)))
+            .filter(|(_, entity)| entity.restore_pending())
+            .map(|(node, entity)| (node.topics.state(entity.id()), node, entity))
+            .collect();
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let mut values = self
+            .client
+            .subscribe(self.root().topics.states(), QoS::AtLeastOnce)
+            .await?;
+        // Retained values arrive right away.
         let deadline = Instant::now() + self.restore_timeout;
-        for node in &self.nodes {
-            let pending: Vec<&Arc<dyn AnyEntity>> = node
-                .entities
-                .iter()
-                .filter(|entity| entity.restore_pending())
-                .collect();
-            if pending.is_empty() {
-                continue;
+        let mut retained = HashMap::new();
+        while retained.len() < pending.len() {
+            let Ok(Some(message)) = tokio::time::timeout_at(deadline, values.recv()).await else {
+                break;
+            };
+            if message.retain && pending.iter().any(|(topic, ..)| *topic == *message.topic) {
+                retained.insert(message.topic.to_string(), message.payload);
             }
-            let mut values = self
-                .client
-                .subscribe(node.topics.values(), QoS::AtLeastOnce)
-                .await?;
-            // Retained values arrive right away; give every node a moment
-            // even when an earlier one used up the time.
-            let deadline = deadline.max(Instant::now() + self.restore_timeout / 10);
-            let mut retained = HashMap::new();
-            while retained.len() < pending.len() {
-                let Ok(Some(message)) = tokio::time::timeout_at(deadline, values.recv()).await
-                else {
-                    break;
-                };
-                let Some(id) = node.topics.entity_id(&message.topic) else {
-                    continue;
-                };
-                if message.retain && pending.iter().any(|entity| entity.id() == id) {
-                    retained.insert(id.to_owned(), message.payload);
-                }
+        }
+        for (topic, node, entity) in &pending {
+            let payload = retained
+                .get(topic)
+                .and_then(|payload| std::str::from_utf8(payload).ok());
+            if let Some(payload) = entity.restore(payload, true) {
+                self.emit(node, &***entity, &payload).await;
             }
-            for entity in pending {
-                let payload = retained
-                    .get(entity.id())
-                    .and_then(|payload| std::str::from_utf8(payload).ok());
-                if let Some(payload) = entity.restore(payload, true) {
-                    self.emit(node, &**entity, &payload).await;
-                }
-                self.attach(node, &**entity);
-            }
+            self.attach(node, &***entity);
         }
         Ok(())
     }
@@ -720,7 +723,7 @@ impl<C: Send + 'static> Shared<C> {
                     if let Some(payload) = entity.payload() {
                         client
                             .publish(
-                                node.topics.entity(entity.id()),
+                                node.topics.state(entity.id()),
                                 payload,
                                 QoS::AtLeastOnce,
                                 true,

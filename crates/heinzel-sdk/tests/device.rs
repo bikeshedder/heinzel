@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use heinzel_sdk::{
-    Category, Commands, Device, DeviceBuilder, DynValue, Error, Running, Settings, State,
+    Category, Commands, Device, DeviceBuilder, DynValue, Error, Running, Sensor, Settings, State,
     mqtt::{Client, MemoryBroker, Options, QoS},
     vocabulary::{
         SensorDeviceClass,
@@ -113,13 +113,13 @@ async fn publishes_availability_and_values() {
     let _running = start(builder, &broker).await;
 
     assert_eq!(retained(&broker, "meter/availability").unwrap(), "online");
-    assert_eq!(retained(&broker, "meter/power").unwrap(), "100");
-    assert_eq!(retained(&broker, "meter/energy"), None);
+    assert_eq!(retained(&broker, "meter/state/power").unwrap(), "100");
+    assert_eq!(retained(&broker, "meter/state/energy"), None);
 
     energy.publish(1234.5);
     mode.publish(Mode::Eco);
-    assert_eq!(retained(&broker, "meter/energy").unwrap(), "1234.5");
-    assert_eq!(retained(&broker, "meter/mode").unwrap(), "eco");
+    assert_eq!(retained(&broker, "meter/state/energy").unwrap(), "1234.5");
+    assert_eq!(retained(&broker, "meter/state/mode").unwrap(), "eco");
 }
 
 #[tokio::test]
@@ -129,7 +129,7 @@ async fn unchanged_values_are_not_republished() {
     let power: State<u32> = builder.sensor("power").into();
     let _running = start(builder, &broker).await;
     let mut values = observer(&broker)
-        .subscribe("meter/power", QoS::AtLeastOnce)
+        .subscribe("meter/state/power", QoS::AtLeastOnce)
         .await
         .unwrap();
 
@@ -150,9 +150,9 @@ async fn restores_retained_values_or_defaults_as_commands() {
     send(
         &broker,
         &[
-            ("wallbox/enabled", "false"),
-            ("wallbox/current", "99999"),
-            ("wallbox/total", "1234.5"),
+            ("wallbox/state/enabled", "false"),
+            ("wallbox/state/current", "99999"),
+            ("wallbox/state/total", "1234.5"),
         ],
         true,
     )
@@ -191,7 +191,7 @@ async fn restores_retained_values_or_defaults_as_commands() {
         ]
     );
     // Restored values are published again.
-    assert_eq!(retained(&broker, "wallbox/mode").unwrap(), "eco");
+    assert_eq!(retained(&broker, "wallbox/state/mode").unwrap(), "eco");
 }
 
 #[tokio::test]
@@ -227,14 +227,14 @@ async fn commands_are_decoded_checked_and_mapped() {
     send(
         &broker,
         &[
-            ("wallbox/current/set", "99999"),
-            ("wallbox/current/set", "abc"),
-            ("wallbox/current/set", "10000"),
-            ("wallbox/mode/set", "turbo"),
-            ("wallbox/mode/set", "boost"),
-            ("wallbox/power/set", "1"),
-            ("wallbox/unknown/set", "1"),
-            ("wallbox/unlock/set", "PRESS"),
+            ("wallbox/command/current", "99999"),
+            ("wallbox/command/current", "abc"),
+            ("wallbox/command/current", "10000"),
+            ("wallbox/command/mode", "turbo"),
+            ("wallbox/command/mode", "boost"),
+            ("wallbox/command/power", "1"),
+            ("wallbox/command/unknown", "1"),
+            ("wallbox/command/unlock", "PRESS"),
         ],
         false,
     )
@@ -344,11 +344,11 @@ async fn dynamic_entities() {
     states[2].1.publish("heating".into());
     states[0].1.publish("warm".into());
     assert_eq!(
-        retained(&broker, "heat_pump/flow_temperature").unwrap(),
+        retained(&broker, "heat_pump/state/flow_temperature").unwrap(),
         "31.5"
     );
     assert_eq!(
-        retained(&broker, "heat_pump/operating_mode").unwrap(),
+        retained(&broker, "heat_pump/state/operating_mode").unwrap(),
         "heating"
     );
     assert_eq!(states[0].1.get(), Some(DynValue::Float(31.5)));
@@ -356,12 +356,12 @@ async fn dynamic_entities() {
     send(
         &broker,
         &[
-            ("heat_pump/hot_water_setpoint/set", "90"),
-            ("heat_pump/hot_water_setpoint/set", "warm"),
-            ("heat_pump/hot_water_setpoint/set", "48.5"),
-            ("heat_pump/operating_mode/set", "turbo"),
-            ("heat_pump/operating_mode/set", "cooling"),
-            ("heat_pump/flow_temperature/set", "20"),
+            ("heat_pump/command/hot_water_setpoint", "90"),
+            ("heat_pump/command/hot_water_setpoint", "warm"),
+            ("heat_pump/command/hot_water_setpoint", "48.5"),
+            ("heat_pump/command/operating_mode", "turbo"),
+            ("heat_pump/command/operating_mode", "cooling"),
+            ("heat_pump/command/flow_temperature", "20"),
         ],
         false,
     )
@@ -383,11 +383,11 @@ async fn dynamic_entities() {
         write.state.publish(write.value);
     }
     assert_eq!(
-        retained(&broker, "heat_pump/hot_water_setpoint").unwrap(),
+        retained(&broker, "heat_pump/state/hot_water_setpoint").unwrap(),
         "48.5"
     );
     assert_eq!(
-        retained(&broker, "heat_pump/operating_mode").unwrap(),
+        retained(&broker, "heat_pump/state/operating_mode").unwrap(),
         "cooling"
     );
 }
@@ -395,7 +395,7 @@ async fn dynamic_entities() {
 #[tokio::test]
 async fn retained_commands_are_ignored() {
     let broker = MemoryBroker::new();
-    send(&broker, &[("lamp/on/set", "true")], true).await;
+    send(&broker, &[("lamp/command/on", "true")], true).await;
     let mut builder = Dev::builder("lamp");
     builder.control("on", Cmd::Enabled);
     let Running { mut commands, .. } = start(builder, &broker).await;
@@ -433,7 +433,7 @@ async fn dropping_the_handle_keeps_the_device_running() {
     builder.control("on", Cmd::Enabled);
     let Running { mut commands, .. } = start(builder, &broker).await;
 
-    send(&broker, &[("lamp/on/set", "true")], false).await;
+    send(&broker, &[("lamp/command/on", "true")], false).await;
     assert_eq!(received(&mut commands).await, [Cmd::Enabled(true)]);
     assert_eq!(retained(&broker, "lamp/availability").unwrap(), "online");
 }
@@ -520,11 +520,35 @@ async fn rejects_invalid_entities() {
     );
     assert_eq!(
         reason(|b| {
-            b.sensor::<bool>("availability");
+            b.sensor::<f64>("hc1");
+            b.child(Dev::builder("hc1"));
         })
         .await,
-        "the ID \"availability\" is reserved for the device's availability"
+        "a child device has the same ID, and its topics start with the entity's"
     );
+}
+
+#[tokio::test]
+async fn no_id_is_reserved() {
+    let broker = MemoryBroker::new();
+    let mut builder = Dev::builder("dev");
+    let entities: Vec<Sensor<bool>> = ["availability", "state", "command"]
+        .into_iter()
+        .map(|id| builder.sensor(id).into())
+        .collect();
+    let _running = start(builder, &broker).await;
+    for entity in &entities {
+        entity.publish(true);
+    }
+    tokio::time::sleep(SHORT).await;
+    assert_eq!(
+        retained(&broker, "dev/availability").as_deref(),
+        Some("online")
+    );
+    for id in ["availability", "state", "command"] {
+        let topic = format!("dev/state/{id}");
+        assert_eq!(retained(&broker, &topic).as_deref(), Some("true"), "{id}");
+    }
 }
 
 #[tokio::test]
@@ -541,7 +565,7 @@ async fn children_are_devices_of_their_own() {
     let mut circuit = Dev::builder("hc2");
     circuit.control("setpoint", Cmd::Current);
     gateway.child(circuit);
-    send(&broker, &[("gateway_hc1/setpoint", "22")], true).await;
+    send(&broker, &[("gateway/state/hc1/setpoint", "22")], true).await;
     let Running {
         mut commands,
         handle,
@@ -554,15 +578,15 @@ async fn children_are_devices_of_their_own() {
         retained(&broker, "gateway/availability").as_deref(),
         Some("online")
     );
-    assert_eq!(retained(&broker, "gateway_hc1/availability"), None);
+    assert_eq!(retained(&broker, "gateway/state/hc1/availability"), None);
     valve_position.publish(0.5);
     assert_eq!(
-        retained(&broker, "gateway_hc1_valve/position").as_deref(),
+        retained(&broker, "gateway/state/hc1/valve/position").as_deref(),
         Some("0.5")
     );
     // Restored from the child's own topic.
     assert_eq!(
-        retained(&broker, "gateway_hc1/setpoint").as_deref(),
+        retained(&broker, "gateway/state/hc1/setpoint").as_deref(),
         Some("22")
     );
     assert_eq!(received(&mut commands).await, [Cmd::Current(22)]);
@@ -570,8 +594,8 @@ async fn children_are_devices_of_their_own() {
     send(
         &broker,
         &[
-            ("gateway_hc2/setpoint/set", "18"),
-            ("gateway_hc1/setpoint/set", "21"),
+            ("gateway/command/hc2/setpoint", "18"),
+            ("gateway/command/hc1/setpoint", "21"),
         ],
         false,
     )
@@ -605,7 +629,7 @@ async fn children_map_their_commands() {
     gateway.child_with(circuit, Root::Circuit);
     let Running { mut commands, .. } = start(gateway, &broker).await;
 
-    send(&broker, &[("gateway_hc1/enabled/set", "true")], false).await;
+    send(&broker, &[("gateway/command/hc1/enabled", "true")], false).await;
     assert_eq!(
         received(&mut commands).await,
         [Root::Circuit(Cmd::Enabled(true))]
@@ -736,7 +760,7 @@ mod hass {
                 "name": "Power",
                 "unique_id": "wallbox_power",
                 "default_entity_id": "sensor.wallbox_power",
-                "state_topic": "wallbox/power",
+                "state_topic": "wallbox/state/power",
                 "unit_of_measurement": "W",
                 "device_class": "power",
                 "state_class": "measurement",
@@ -751,7 +775,7 @@ mod hass {
         assert_eq!(components["current"]["min"], 6000.0);
         assert_eq!(
             components["current"]["command_topic"],
-            "wallbox/current/set"
+            "wallbox/command/current"
         );
         assert_eq!(components["enabled"]["platform"], "switch");
         assert_eq!(components["mode"]["platform"], "select");
@@ -806,7 +830,7 @@ mod hass {
         assert_eq!(payload["availability"][0]["topic"], "gateway/availability");
         assert_eq!(
             payload["components"]["flow"]["state_topic"],
-            "gateway_hc1/flow"
+            "gateway/state/hc1/flow"
         );
         let valve: Json = serde_json::from_str(
             &retained(&broker, "homeassistant/device/gateway_hc1_valve/config").unwrap(),

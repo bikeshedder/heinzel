@@ -146,7 +146,7 @@ async fn restores_once_the_broker_is_reachable() {
     };
     let observer = broker.connect("observer").await;
     observer
-        .publish("lamp/on", "false", QoS::AtLeastOnce, true)
+        .publish("lamp/state/on", "false", QoS::AtLeastOnce, true)
         .await
         .unwrap();
 
@@ -161,7 +161,7 @@ async fn restores_once_the_broker_is_reachable() {
         .await
         .unwrap();
     within(async { while state.recv().await.unwrap().payload != "online" {} }).await;
-    let value = within(observer.get("lamp/on", Duration::from_secs(1)))
+    let value = within(observer.get("lamp/state/on", Duration::from_secs(1)))
         .await
         .unwrap()
         .unwrap();

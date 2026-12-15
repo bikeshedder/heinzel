@@ -202,8 +202,11 @@ mod tests {
                 .retained(topic)
                 .map(|message| String::from_utf8_lossy(&message.payload).into_owned())
         };
-        assert_eq!(value("ds18b20/00000ff854d3").as_deref(), Some("42.125"));
-        assert_eq!(value("ds18b20/return"), None);
+        assert_eq!(
+            value("ds18b20/state/00000ff854d3").as_deref(),
+            Some("42.125")
+        );
+        assert_eq!(value("ds18b20/state/return"), None);
 
         let payload = broker
             .retained("homeassistant/device/ds18b20/config")

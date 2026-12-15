@@ -13,7 +13,7 @@ The configuration is described in [`config.example.toml`](config.example.toml).
 ## Entities
 
 Topics start with the device ID (`id` in the configuration). Each configured
-sensor is one entity, `<id>/<entity ID>`, whose entity ID is the sensor's
+sensor is one entity, `<id>/state/<entity ID>`, whose entity ID is the sensor's
 serial number unless set with `id`. Payloads are plain numbers in °C.
 
 Every `interval` the integration starts a conversion of all sensors on the

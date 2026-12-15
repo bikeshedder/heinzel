@@ -19,7 +19,7 @@ client_id = "heinzel-ds18b20"
 # password = "secret"
 
 # One table per sensor: the serial number from /sys/bus/w1/devices/28-<serial>
-# and a name. The entity ID (topic `<id>/<entity ID>`) is the serial number
+# and a name. The entity ID (topic `<id>/state/<entity ID>`) is the serial number
 # unless set with `id`.
 [[sensors]]
 serial = "00000ff854d3"

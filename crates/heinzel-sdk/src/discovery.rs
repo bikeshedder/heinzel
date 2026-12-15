@@ -123,7 +123,7 @@ macro_rules! with_common {
 fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component {
     let spec = entity.spec();
     let id = entity.id();
-    let state_topic = topics.entity(id);
+    let state_topic = topics.state(id);
     let command_topic = topics.command(id);
     let mut component = match (spec.kind, &spec.datatype) {
         (Kind::Sensor, Datatype::Boolean) => Component::BinarySensor(with_common!(

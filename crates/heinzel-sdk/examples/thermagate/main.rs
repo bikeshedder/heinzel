@@ -102,23 +102,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("started with {} parameters", params.len());
     gateway.bus_connected.publish(true);
 
-    // Someone else sends commands. Children are devices of their own, with
-    // the gateway's ID as prefix.
+    // Someone else sends commands. The topics of the children are below
+    // the gateway's, e.g. `thermagate/command/hg1/<parameter>`.
     let remote = handle.client().clone();
     tokio::spawn(async move {
         for (topic, payload) in [
-            ("thermagate_dhw1/hot_water_setpoint", "52.5"),
-            ("thermagate_dhw1/hot_water_setpoint", "90"),
-            ("thermagate_hc2/room_setpoint", "22"),
-            ("thermagate/operating_mode", "heating"),
-            ("thermagate/operating_mode", "turbo"),
-            ("thermagate_hg1/quiet_mode", "true"),
-            ("thermagate_hc1/flow_temperature", "20"),
+            ("thermagate/command/dhw1/hot_water_setpoint", "52.5"),
+            ("thermagate/command/dhw1/hot_water_setpoint", "90"),
+            ("thermagate/command/hc2/room_setpoint", "22"),
+            ("thermagate/command/operating_mode", "heating"),
+            ("thermagate/command/operating_mode", "turbo"),
+            ("thermagate/command/hg1/quiet_mode", "true"),
+            ("thermagate/command/hc1/flow_temperature", "20"),
         ] {
             tokio::time::sleep(Duration::from_millis(200)).await;
             println!("> {topic} = {payload}");
             let _ = remote
-                .publish(format!("{topic}/set"), payload, QoS::AtLeastOnce, false)
+                .publish(topic, payload, QoS::AtLeastOnce, false)
                 .await;
         }
     });

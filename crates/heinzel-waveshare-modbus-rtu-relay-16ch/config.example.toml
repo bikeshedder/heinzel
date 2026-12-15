@@ -22,7 +22,7 @@ client_id = "heinzel-waveshare-modbus-rtu-relay_16ch"
 # password = "secret"
 
 # One table per relay to announce: its channel (1 to 16) and a name. The
-# entity ID (topic `<id>/<entity ID>`) is `relay_<channel>` unless set with
+# entity ID (topic `<id>/state/<entity ID>`) is `relay_<channel>` unless set with
 # `id`. Without any table, all 16 relays are announced as "Relay 1" to
 # "Relay 16".
 [[relays]]

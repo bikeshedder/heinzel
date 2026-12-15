@@ -14,8 +14,8 @@ The configuration is described in [`config.example.toml`](config.example.toml).
 ## Entities
 
 Topics start with the device ID (`id` in the configuration). Each configured
-relay is one switch, `<id>/<entity ID>`, with the payloads `true` and
-`false`; commands go to `<id>/<entity ID>/set`. The entity ID is
+relay is one switch, `<id>/state/<entity ID>`, with the payloads `true` and
+`false`; commands go to `<id>/command/<entity ID>`. The entity ID is
 `relay_<channel>` unless set with `id`. Without relays in the configuration,
 all 16 are announced.
 

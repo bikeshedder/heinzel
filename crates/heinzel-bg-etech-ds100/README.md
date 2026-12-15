@@ -17,8 +17,8 @@ plain numbers.
 
 | Entity | Topic | Unit | Register |
 |---|---|---|---|
-| Energy | `<id>/energy` | Wh | `0x010E` (10 Wh) |
-| Power | `<id>/power` | W | `0x0420` |
+| Energy | `<id>/state/energy` | Wh | `0x010E` (10 Wh) |
+| Power | `<id>/state/power` | W | `0x0420` |
 
 Only changes are published. The integration exits on a Modbus error, after
 publishing `offline`; the supervisor (systemd) restarts it.
