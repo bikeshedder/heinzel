@@ -56,6 +56,8 @@ pub(crate) struct Spec {
     pub max: Option<f64>,
     pub step: Option<f64>,
     pub hass: Option<HassHook>,
+    /// Replaces the generated default entity ID, `platform.object_id`.
+    pub default_entity_id: Option<String>,
 }
 
 impl Spec {
@@ -72,6 +74,7 @@ impl Spec {
             max: None,
             step: None,
             hass: None,
+            default_entity_id: None,
         }
     }
 
@@ -121,7 +124,31 @@ impl Spec {
                 }
             }
         }
+        if let Some(id) = &self.default_entity_id {
+            let platform = self.platform();
+            let valid = id
+                .split_once('.')
+                .is_some_and(|(p, object_id)| p == platform && crate::Id::new(object_id).is_ok());
+            if !valid {
+                return Err(format!(
+                    "the default entity ID {id:?} is not `{platform}.<object ID>` with an object ID of lowercase letters, digits and single underscores"
+                ));
+            }
+        }
         Ok(())
+    }
+
+    /// The Home Assistant platform of the entity.
+    pub fn platform(&self) -> &'static str {
+        match (self.kind, &self.datatype) {
+            (Kind::Sensor, Datatype::Boolean) => "binary_sensor",
+            (Kind::Sensor, _) => "sensor",
+            (Kind::Control, Datatype::Boolean) => "switch",
+            (Kind::Control, Datatype::Integer | Datatype::Float) => "number",
+            (Kind::Control, Datatype::Enum(_)) => "select",
+            (Kind::Control, Datatype::String) => "text",
+            (Kind::Button, _) => "button",
+        }
     }
 }
 
@@ -575,6 +602,20 @@ impl<H: Handle> EntityBuilder<'_, H> {
         self.handle
             .entity()
             .configure(|spec| spec.category = category);
+        self
+    }
+
+    /// The entity ID Home Assistant gives the entity when it first sees it,
+    /// `platform.object_id` (e.g. `sensor.altherma_hg1_outside_temp`),
+    /// instead of the generated one, which is the platform and the unique
+    /// ID. For migrations, so an entity keeps an existing entity ID and with
+    /// it its history; the unique ID doesn't change. `start` rejects an ID
+    /// of another platform or with an invalid object ID.
+    pub fn default_entity_id(self, id: impl Into<String>) -> Self {
+        let id = id.into();
+        self.handle
+            .entity()
+            .configure(|spec| spec.default_entity_id = Some(id));
         self
     }
 

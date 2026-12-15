@@ -77,6 +77,14 @@ pub(crate) fn unique_id(device: &Id, entity: &str) -> String {
     format!("{device}_{entity}")
 }
 
+/// The default entity ID of an entity: the override, or the platform and
+/// the unique ID.
+pub(crate) fn default_entity_id(device: &Id, entity: &str, spec: &Spec) -> String {
+    spec.default_entity_id
+        .clone()
+        .unwrap_or_else(|| format!("{}.{}", spec.platform(), unique_id(device, entity)))
+}
+
 /// Fields every component has.
 struct Common {
     name: Option<Nullable<String>>,
@@ -86,14 +94,14 @@ struct Common {
 }
 
 impl Common {
-    fn new(device: &Id, entity: &str, platform: &str, spec: &Spec) -> Self {
-        let object_id = unique_id(device, entity);
+    fn new(device: &Id, entity: &str, spec: &Spec) -> Self {
+        let unique_id = unique_id(device, entity);
         Self {
             name: Some(Nullable::Value(
                 spec.name.clone().unwrap_or_else(|| entity.to_owned()),
             )),
-            unique_id: Some(object_id.clone()),
-            default_entity_id: Some(format!("{platform}.{object_id}")),
+            default_entity_id: Some(default_entity_id(device, entity, spec)),
+            unique_id: Some(unique_id),
             entity_category: match (spec.category, spec.kind) {
                 (Category::Primary, _) => None,
                 // Home Assistant rejects `config` for read-only entities.
@@ -127,7 +135,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
     let command_topic = topics.command(id);
     let mut component = match (spec.kind, &spec.datatype) {
         (Kind::Sensor, Datatype::Boolean) => Component::BinarySensor(with_common!(
-            Common::new(device, id, "binary_sensor", spec),
+            Common::new(device, id, spec),
             BinarySensor {
                 state_topic: state_topic,
                 payload_on: Some("true".to_owned()),
@@ -136,7 +144,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
             }
         )),
         (Kind::Sensor, Datatype::Enum(options)) => Component::Sensor(with_common!(
-            Common::new(device, id, "sensor", spec),
+            Common::new(device, id, spec),
             Sensor {
                 state_topic: state_topic,
                 device_class: Some(SensorDeviceClass::Enum),
@@ -144,7 +152,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
             }
         )),
         (Kind::Sensor, _) => Component::Sensor(with_common!(
-            Common::new(device, id, "sensor", spec),
+            Common::new(device, id, spec),
             Sensor {
                 state_topic: state_topic,
                 unit_of_measurement: spec.unit.clone(),
@@ -153,7 +161,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
             }
         )),
         (Kind::Control, Datatype::Boolean) => Component::Switch(with_common!(
-            Common::new(device, id, "switch", spec),
+            Common::new(device, id, spec),
             Switch {
                 command_topic: command_topic,
                 state_topic: Some(state_topic),
@@ -165,7 +173,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
             }
         )),
         (Kind::Control, Datatype::Integer | Datatype::Float) => Component::Number(with_common!(
-            Common::new(device, id, "number", spec),
+            Common::new(device, id, spec),
             Number {
                 command_topic: command_topic,
                 state_topic: Some(state_topic),
@@ -177,7 +185,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
             }
         )),
         (Kind::Control, Datatype::Enum(options)) => Component::Select(with_common!(
-            Common::new(device, id, "select", spec),
+            Common::new(device, id, spec),
             Select {
                 command_topic: command_topic,
                 state_topic: Some(state_topic),
@@ -185,14 +193,14 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
             }
         )),
         (Kind::Control, Datatype::String) => Component::Text(with_common!(
-            Common::new(device, id, "text", spec),
+            Common::new(device, id, spec),
             Text {
                 command_topic: command_topic,
                 state_topic: Some(state_topic),
             }
         )),
         (Kind::Button, _) => Component::Button(with_common!(
-            Common::new(device, id, "button", spec),
+            Common::new(device, id, spec),
             Button {
                 command_topic: command_topic,
             }

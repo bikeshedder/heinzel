@@ -278,7 +278,9 @@ With `.home_assistant()` in the `Settings`, the device and its children are
 announced via MQTT device discovery, again after reconnects and when Home
 Assistant comes online. Names, units, classes and categories of entities and
 the `Info` of devices go there. `.hass(|component| …)` on an entity adjusts
-the generated component.
+the generated component. `.default_entity_id("sensor.old_name")` keeps an
+existing entity ID, and with it the history, when migrating from another
+integration; the unique ID stays heinzel's.
 
 `.home_assistant()` uses Home Assistant's defaults: the discovery prefix
 `homeassistant` and its birth message on `homeassistant/status`. For an MQTT

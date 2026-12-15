@@ -526,6 +526,22 @@ async fn rejects_invalid_entities() {
         .await,
         "a child device has the same ID, and its topics start with the entity's"
     );
+    for id in [
+        "number.outside_temp",
+        "sensor.Outside",
+        "sensor.a__b",
+        "outside_temp",
+        "sensor.a.b",
+    ] {
+        let message = reason(|b| {
+            b.sensor::<f64>("outside_temp").default_entity_id(id);
+        })
+        .await;
+        assert!(
+            message.starts_with("the default entity ID"),
+            "{id}: {message}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -875,5 +891,24 @@ mod hass {
         send(&broker, &[("ha/birth", "online")], false).await;
         settle().await;
         assert!(retained(&broker, topic).is_some());
+    }
+
+    #[tokio::test]
+    async fn overridden_default_entity_id() {
+        let broker = MemoryBroker::new();
+        let mut builder = Dev::builder("hg1");
+        builder
+            .sensor::<f64>("outside_temp")
+            .default_entity_id("sensor.altherma_hg1_outside_temp");
+        let _running = builder
+            .start(settings(&broker).home_assistant())
+            .await
+            .unwrap();
+        let component = &components(&broker, "hg1")["outside_temp"];
+        assert_eq!(
+            component["default_entity_id"],
+            "sensor.altherma_hg1_outside_temp"
+        );
+        assert_eq!(component["unique_id"], "hg1_outside_temp");
     }
 }

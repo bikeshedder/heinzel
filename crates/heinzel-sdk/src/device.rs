@@ -562,23 +562,36 @@ fn flatten<C>(
     Ok(id)
 }
 
-/// Warns about entities whose generated Home Assistant IDs collide, e.g.
-/// entity `hg1_pressure` of `thermagate` and entity `pressure` of its child
-/// `hg1`. Home Assistant would keep only one of them.
+/// Warns about entities whose Home Assistant IDs collide, e.g. entity
+/// `hg1_pressure` of `thermagate` and entity `pressure` of its child `hg1`
+/// (the same unique ID), or an overridden default entity ID that another
+/// entity has, too. Home Assistant would keep only one of them, or rename
+/// one. The entities are frozen.
 fn warn_collisions(nodes: &[Node]) {
-    let mut seen = HashMap::new();
+    let mut unique_ids = HashMap::new();
+    let mut entity_ids = HashMap::new();
     for node in nodes {
         for entity in &node.entities {
+            let this = (&node.id, entity.id());
             let unique_id = crate::discovery::unique_id(&node.id, entity.id());
-            if let Some((device, other)) = seen.insert(unique_id.clone(), (&node.id, entity.id())) {
-                warn!(
-                    %unique_id,
-                    "entity {:?} of {:?} and entity {:?} of {:?} get the same Home Assistant ID; rename one of them",
-                    other,
-                    device.as_str(),
-                    entity.id(),
-                    node.id.as_str(),
-                );
+            let entity_id =
+                crate::discovery::default_entity_id(&node.id, entity.id(), entity.spec());
+            let mut warned = false;
+            for (kind, id, seen) in [
+                ("unique ID", unique_id, &mut unique_ids),
+                ("entity ID", entity_id, &mut entity_ids),
+            ] {
+                if let Some((device, other)) = seen.insert(id.clone(), this)
+                    && !std::mem::replace(&mut warned, true)
+                {
+                    warn!(
+                        "entity {:?} of {:?} and entity {:?} of {:?} get the same Home Assistant {kind} {id:?}; rename one of them",
+                        other,
+                        device.as_str(),
+                        entity.id(),
+                        node.id.as_str(),
+                    );
+                }
             }
         }
     }
