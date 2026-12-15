@@ -128,11 +128,24 @@ macro_rules! with_common {
     }};
 }
 
+/// Home Assistant's value template that turns an empty payload into unknown.
+///
+/// `clear` publishes an empty retained payload because it deletes the
+/// retained value; `None` would stay on the broker as a value. Home
+/// Assistant ignores an empty payload on sensor, binary_sensor, switch,
+/// number and select, which would keep the stale state, but shows `None`
+/// as unknown on all of them. Text stores both literally.
+const UNKNOWN_TEMPLATE: &str = "{{ value if value else None }}";
+
 fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component {
     let spec = entity.spec();
     let id = entity.id();
     let state_topic = topics.state(id);
     let command_topic = topics.command(id);
+    // An empty payload (a deleted retained value, see `clear`) becomes
+    // `None`, which Home Assistant shows as unknown. Not for text, where
+    // every payload is a value.
+    let unknown = (spec.datatype != Datatype::String).then(|| UNKNOWN_TEMPLATE.to_owned());
     let mut component = match (spec.kind, &spec.datatype) {
         (Kind::Sensor, Datatype::Boolean) => Component::BinarySensor(with_common!(
             Common::new(device, id, spec),
@@ -141,6 +154,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
                 payload_on: Some("true".to_owned()),
                 payload_off: Some("false".to_owned()),
                 device_class: parse(spec.device_class()),
+                value_template: unknown,
             }
         )),
         (Kind::Sensor, Datatype::Enum(options)) => Component::Sensor(with_common!(
@@ -149,6 +163,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
                 state_topic: state_topic,
                 device_class: Some(SensorDeviceClass::Enum),
                 options: Some(options.clone()),
+                value_template: unknown,
             }
         )),
         (Kind::Sensor, _) => Component::Sensor(with_common!(
@@ -158,6 +173,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
                 unit_of_measurement: spec.unit.clone(),
                 device_class: parse(spec.device_class()),
                 state_class: spec.state_class(),
+                value_template: unknown,
             }
         )),
         (Kind::Control, Datatype::Boolean) => Component::Switch(with_common!(
@@ -170,6 +186,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
                 state_on: Some("true".to_owned()),
                 state_off: Some("false".to_owned()),
                 device_class: parse(spec.device_class()),
+                value_template: unknown,
             }
         )),
         (Kind::Control, Datatype::Integer | Datatype::Float) => Component::Number(with_common!(
@@ -182,6 +199,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
                 step: spec.step,
                 unit_of_measurement: spec.unit.clone(),
                 device_class: parse(spec.device_class()),
+                value_template: unknown,
             }
         )),
         (Kind::Control, Datatype::Enum(options)) => Component::Select(with_common!(
@@ -190,6 +208,7 @@ fn component(device: &Id, topics: &Topics, entity: &dyn AnyEntity) -> Component 
                 command_topic: command_topic,
                 state_topic: Some(state_topic),
                 options: options.clone(),
+                value_template: unknown,
             }
         )),
         (Kind::Control, Datatype::String) => Component::Text(with_common!(

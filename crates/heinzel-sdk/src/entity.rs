@@ -122,6 +122,11 @@ impl Spec {
                 if options[..index].contains(option) {
                     return Err(format!("duplicate option {option:?}"));
                 }
+                if option.eq_ignore_ascii_case("none") {
+                    return Err(format!(
+                        "the option {option:?} means unknown to Home Assistant"
+                    ));
+                }
             }
         }
         if let Some(id) = &self.default_entity_id {
@@ -204,8 +209,35 @@ pub(crate) struct Entity<T> {
     link: OnceLock<Link>,
 }
 
+/// The value of an entity.
+enum Current<T> {
+    /// Never published: nothing is sent.
+    Unset,
+    /// Published as unknown (`clear`): the retained value is deleted.
+    Unknown,
+    Value(T),
+}
+
+impl<T: Value> Current<T> {
+    fn value(&self) -> Option<&T> {
+        match self {
+            Self::Value(value) => Some(value),
+            Self::Unset | Self::Unknown => None,
+        }
+    }
+
+    /// The payload; empty for unknown, which deletes the retained value.
+    fn payload(&self) -> Option<String> {
+        match self {
+            Self::Unset => None,
+            Self::Unknown => Some(String::new()),
+            Self::Value(value) => Some(value.encode()),
+        }
+    }
+}
+
 struct EntityState<T> {
-    value: Option<T>,
+    value: Current<T>,
     restore: Restore<T>,
 }
 
@@ -220,7 +252,7 @@ impl<T: Value> Entity<T> {
             building: Mutex::new(Some(Spec::new(kind, T::datatype()))),
             spec: OnceLock::new(),
             state: Mutex::new(EntityState {
-                value: None,
+                value: Current::Unset,
                 restore: Restore::No,
             }),
             validate: Mutex::new(None),
@@ -238,7 +270,7 @@ impl<T: Value> Entity<T> {
 
     fn publish(&self, value: T) {
         let mut state = lock(&self.state);
-        if state.value.as_ref() == Some(&value) {
+        if state.value.value() == Some(&value) {
             return;
         }
         // Sent under the lock, so concurrent publishes reach the broker in
@@ -246,11 +278,38 @@ impl<T: Value> Entity<T> {
         if let Some(link) = self.link.get() {
             link.send(value.encode());
         }
-        state.value = Some(value);
+        state.value = Current::Value(value);
+    }
+
+    /// Publishes unknown: deletes the retained value. Not for text, where
+    /// every payload is a value.
+    fn clear(&self) {
+        if self.is_text() {
+            warn!(entity = %self.id, "a text has no unknown state, not cleared");
+            return;
+        }
+        let mut state = lock(&self.state);
+        if matches!(state.value, Current::Unknown) {
+            return;
+        }
+        if let Some(link) = self.link.get() {
+            link.send(String::new());
+        }
+        state.value = Current::Unknown;
+    }
+
+    /// Whether the entity is free text, frozen or not.
+    fn is_text(&self) -> bool {
+        match self.spec.get() {
+            Some(spec) => spec.datatype == Datatype::String,
+            None => lock(&self.building)
+                .as_ref()
+                .is_some_and(|spec| spec.datatype == Datatype::String),
+        }
     }
 
     fn get(&self) -> Option<T> {
-        lock(&self.state).value.clone()
+        lock(&self.state).value.value().cloned()
     }
 
     /// Decodes and checks a payload (a command or a retained value). Only
@@ -283,7 +342,8 @@ pub(crate) trait AnyEntity: Send + Sync {
     /// Freezes the configuration and checks it; `spec` works from now on.
     fn freeze(&self) -> Result<(), String>;
     fn spec(&self) -> &Spec;
-    /// The current value as payload; `None` while it waits for the broker.
+    /// The current value as payload, empty for unknown; `None` if never
+    /// published or while it waits for the broker.
     fn payload(&self) -> Option<String>;
     /// Whether it still waits for its retained value.
     fn restore_pending(&self) -> bool;
@@ -319,7 +379,7 @@ impl<T: Value> AnyEntity for Entity<T> {
         let state = lock(&self.state);
         match state.restore {
             Restore::Pending(_) => None,
-            Restore::No | Restore::Done => state.value.as_ref().map(Value::encode),
+            Restore::No | Restore::Done => state.value.payload(),
         }
     }
 
@@ -341,7 +401,7 @@ impl<T: Value> AnyEntity for Entity<T> {
         });
         let value = match restored {
             Some(value) => Some(value),
-            None if state.value.is_none() => {
+            None if matches!(state.value, Current::Unset) => {
                 debug!(entity = %self.id, "nothing to restore, using the default");
                 Some(default.clone())
             }
@@ -350,9 +410,9 @@ impl<T: Value> AnyEntity for Entity<T> {
         if done {
             state.restore = Restore::Done;
         }
-        let value = value.filter(|value| state.value.as_ref() != Some(value))?;
+        let value = value.filter(|value| state.value.value() != Some(value))?;
         let payload = value.encode();
-        state.value = Some(value);
+        state.value = Current::Value(value);
         Some(payload)
     }
 
@@ -365,6 +425,7 @@ impl<T: Value> AnyEntity for Entity<T> {
 trait StateAccess<T>: Send + Sync {
     fn id(&self) -> &str;
     fn publish(&self, value: T);
+    fn clear(&self);
     fn get(&self) -> Option<T>;
 }
 
@@ -375,6 +436,10 @@ impl<T: Value> StateAccess<T> for Entity<T> {
 
     fn publish(&self, value: T) {
         Entity::publish(self, value);
+    }
+
+    fn clear(&self) {
+        Entity::clear(self);
     }
 
     fn get(&self) -> Option<T> {
@@ -397,6 +462,10 @@ impl<T: Value> StateAccess<DynValue> for Dyn<T> {
         }
     }
 
+    fn clear(&self) {
+        self.0.clear();
+    }
+
     fn get(&self) -> Option<DynValue> {
         self.0.get().map(|value| DynValue::of(&value))
     }
@@ -417,7 +486,17 @@ macro_rules! state_methods {
             self.entity.publish(value);
         }
 
-        /// The current value: the last one published or restored.
+        /// Publishes that the value is unknown, e.g. a sensor that isn't
+        /// connected: deletes the retained value, and Home Assistant shows
+        /// the entity as unknown. [`get`](Self::get) returns `None` until the
+        /// next [`publish`](Self::publish). Never blocks. A text (a `String`
+        /// without options) has no unknown state; clearing it logs a warning.
+        pub fn clear(&self) {
+            self.entity.clear();
+        }
+
+        /// The current value: the last one published or restored; `None`
+        /// if there is none or it was cleared.
         pub fn get(&self) -> Option<T> {
             self.entity.get()
         }
@@ -479,7 +558,13 @@ impl<T> State<T> {
         self.inner.publish(value);
     }
 
-    /// The current value: the last one published or restored.
+    /// Publishes that the value is unknown; see [`Sensor::clear`].
+    pub fn clear(&self) {
+        self.inner.clear();
+    }
+
+    /// The current value: the last one published or restored; `None` if
+    /// there is none or it was cleared.
     pub fn get(&self) -> Option<T> {
         self.inner.get()
     }
@@ -620,7 +705,9 @@ impl<H: Handle> EntityBuilder<'_, H> {
     }
 
     /// Adjusts the generated Home Assistant component, e.g. to set an icon.
-    /// Runs after everything heinzel fills in.
+    /// Runs after everything heinzel fills in. A `value_template` set here
+    /// replaces heinzel's, which turns the empty payload of
+    /// [`clear`](Sensor::clear) into unknown.
     pub fn hass(self, f: impl Fn(&mut heinzel_hass::Component) + Send + Sync + 'static) -> Self {
         self.handle
             .entity()
@@ -850,4 +937,23 @@ impl<T: Numeric> EntityBuilder<'_, Control<T>> {
 
 impl EntityBuilder<'_, Control<String>> {
     options_configuration!();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What every announcement publishes: nothing if never published, the
+    /// value, or the empty payload that deletes the retained value again.
+    #[test]
+    fn announced_payloads() {
+        let entity = Entity::<f64>::new("temperature".to_owned(), Kind::Sensor);
+        entity.freeze().unwrap();
+        assert_eq!(entity.payload(), None);
+        entity.publish(21.5);
+        assert_eq!(entity.payload().as_deref(), Some("21.5"));
+        entity.clear();
+        assert_eq!(entity.payload().as_deref(), Some(""));
+        assert_eq!(entity.get(), None);
+    }
 }

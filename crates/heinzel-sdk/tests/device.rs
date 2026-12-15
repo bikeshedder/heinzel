@@ -145,6 +145,39 @@ async fn unchanged_values_are_not_republished() {
 }
 
 #[tokio::test]
+async fn clear_deletes_the_retained_value() {
+    let broker = MemoryBroker::new();
+    let mut builder = Dev::builder("hc1");
+    let temperature: State<f64> = builder.sensor("temperature").into();
+    let mode: Sensor<String> = builder.sensor("mode").into();
+    let _running = start(builder, &broker).await;
+    let mut values = observer(&broker)
+        .subscribe("hc1/state/temperature", QoS::AtLeastOnce)
+        .await
+        .unwrap();
+
+    temperature.publish(21.5);
+    temperature.clear();
+    assert_eq!(temperature.get(), None);
+    assert_eq!(retained(&broker, "hc1/state/temperature"), None);
+    temperature.clear();
+    temperature.publish(21.5);
+    let mut received = Vec::new();
+    while let Ok(Some(message)) = tokio::time::timeout(SHORT, values.recv()).await {
+        received.push(String::from_utf8(message.payload.to_vec()).unwrap());
+    }
+    assert_eq!(received, ["21.5", "", "21.5"]);
+    assert_eq!(temperature.get(), Some(21.5));
+
+    // Every payload of a text is a value.
+    mode.publish("auto".to_owned());
+    mode.clear();
+    assert_eq!(mode.get().as_deref(), Some("auto"));
+    tokio::time::sleep(SHORT).await;
+    assert_eq!(retained(&broker, "hc1/state/mode").as_deref(), Some("auto"));
+}
+
+#[tokio::test]
 async fn restores_retained_values_or_defaults_as_commands() {
     let broker = MemoryBroker::new();
     send(
@@ -520,6 +553,13 @@ async fn rejects_invalid_entities() {
     );
     assert_eq!(
         reason(|b| {
+            b.sensor::<String>("mode").options(["auto", "None"]);
+        })
+        .await,
+        "the option \"None\" means unknown to Home Assistant"
+    );
+    assert_eq!(
+        reason(|b| {
             b.sensor::<f64>("hc1");
             b.child(Dev::builder("hc1"));
         })
@@ -781,6 +821,7 @@ mod hass {
                 "device_class": "power",
                 "state_class": "measurement",
                 "icon": "mdi:ev-station",
+                "value_template": "{{ value if value else None }}",
             })
         );
         assert_eq!(components["plugged"]["platform"], "binary_sensor");
@@ -910,5 +951,31 @@ mod hass {
             "sensor.altherma_hg1_outside_temp"
         );
         assert_eq!(component["unique_id"], "hg1_outside_temp");
+    }
+
+    #[tokio::test]
+    async fn empty_payloads_are_unknown_except_for_text() {
+        let broker = MemoryBroker::new();
+        let mut builder = Dev::builder("dev");
+        builder.sensor::<f64>("temperature");
+        builder.sensor::<bool>("running");
+        builder.sensor::<String>("state").options(["on", "off"]);
+        builder.control("mode", Cmd::Mode);
+        builder.sensor::<String>("message");
+        builder.control_dyn::<String>("label", |_, _| Cmd::Unlock);
+        let _running = builder
+            .start(settings(&broker).home_assistant())
+            .await
+            .unwrap();
+        let components = components(&broker, "dev");
+        for id in ["temperature", "running", "state", "mode"] {
+            assert_eq!(
+                components[id]["value_template"], "{{ value if value else None }}",
+                "{id}"
+            );
+        }
+        for id in ["message", "label"] {
+            assert_eq!(components[id]["value_template"], Json::Null, "{id}");
+        }
     }
 }

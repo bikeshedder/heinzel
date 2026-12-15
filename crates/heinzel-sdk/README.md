@@ -162,6 +162,11 @@ it) and `id = "…"`.
   vocabulary is Home Assistant's (`heinzel_sdk::vocabulary`).
 - **`publish` never blocks** and only sends changes. Values published before
   the start or while disconnected are sent when the device (re)connects.
+- **`clear()`** publishes that a value is unknown, e.g. a sensor that isn't
+  connected: it deletes the retained value, so nothing stale stays on the
+  broker, and Home Assistant shows the entity as unknown (its components
+  turn an empty payload into `None`). A text, a `String` without options,
+  has no unknown state: every payload is a value, the empty one, too.
 - **`restore_or(default)`** (or `restore()` for `T::default()`) takes the
   value from the broker on start, the retained value of the previous run, or
   the default. Restored values of controls arrive as commands, so the
