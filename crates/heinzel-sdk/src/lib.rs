@@ -19,6 +19,7 @@ mod units;
 mod value;
 
 pub use device::{Commands, Device, DeviceBuilder, DeviceHandle, Running};
+pub use entities::EntitySet;
 #[doc(hidden)]
 pub use entities::derive as __derive;
 pub use entities::{CommandMap, Entities};

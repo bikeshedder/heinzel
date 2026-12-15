@@ -2,7 +2,8 @@
 //! and the devices of the heat pump (heat generator, heating circuits, hot
 //! water) are its children. Which devices exist and which parameters they
 //! have comes from a catalog file, so entities and children are only known
-//! at runtime.
+//! at runtime. After a second, the configuration changes: one parameter is
+//! published from then on, another one no longer.
 //!
 //! ```sh
 //! cargo run -p heinzel-sdk --example thermagate
@@ -11,7 +12,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use heinzel_sdk::{
-    Category, Device, DeviceBuilder, DynValue, Running, Sensor, Settings, State,
+    Category, Device, DynValue, EntitySet, Running, Sensor, Settings, State,
     mqtt::{MemoryBroker, QoS},
     vocabulary::Unit,
 };
@@ -50,6 +51,9 @@ const DEVICES: [(&str, &str); 4] = [
     ("dhw1", "Hot water"),
 ];
 
+/// A parameter that is published only once the configuration changed.
+const LATER: (&str, &str) = ("hg1", "pump_speed");
+
 /// A parameter of the catalog.
 struct Param {
     device: Option<String>,
@@ -84,10 +88,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut params: Vec<(Address, State<DynValue>)> = Vec::new();
 
     let mut gateway = Gateway::builder("thermagate");
-    add_params(&mut gateway, None, &catalog, &mut params)?;
+    let initial =
+        |param: &&Param| (param.device.as_deref(), param.id.as_str()) != (Some(LATER.0), LATER.1);
+    add_params(
+        &mut gateway,
+        None,
+        catalog.iter().filter(initial),
+        &mut params,
+    )?;
     for (id, name) in DEVICES {
         let mut device = Subdevice::builder(id).name(name);
-        add_params(&mut device, Some(id), &catalog, &mut params)?;
+        add_params(
+            &mut device,
+            Some(id),
+            catalog.iter().filter(initial),
+            &mut params,
+        )?;
         gateway.child(device);
     }
 
@@ -114,6 +130,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ("thermagate/command/operating_mode", "turbo"),
             ("thermagate/command/hg1/quiet_mode", "true"),
             ("thermagate/command/hc1/flow_temperature", "20"),
+            // Removed after a second.
+            ("thermagate/command/hc2/room_setpoint", "21"),
         ] {
             tokio::time::sleep(Duration::from_millis(200)).await;
             println!("> {topic} = {payload}");
@@ -128,6 +146,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut poll = tokio::time::interval(Duration::from_millis(500));
     let deadline = tokio::time::sleep(Duration::from_secs(2));
     tokio::pin!(deadline);
+    let reconfigure = tokio::time::sleep(Duration::from_secs(1));
+    tokio::pin!(reconfigure);
+    let mut reconfigured = false;
     loop {
         tokio::select! {
             _ = poll.tick() => {
@@ -145,6 +166,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 registers.insert(address, value.clone());
                 state.publish(value);
             }
+            _ = &mut reconfigure, if !reconfigured => {
+                reconfigured = true;
+                // The user changed which parameters are published, e.g. in the
+                // web UI. Devices are named by their full ID.
+                println!("publishing {}/{}", LATER.0, LATER.1);
+                let later = catalog
+                    .iter()
+                    .filter(|param| param.device.as_deref() == Some(LATER.0) && param.id == LATER.1);
+                handle
+                    .add_entities("thermagate_hg1", |set| add_params(set, Some(LATER.0), later, &mut params))
+                    .await??;
+                println!("no longer publishing hc2/room_setpoint");
+                handle.remove_entity("thermagate_hc2", "room_setpoint").await?;
+                params.retain(|(address, _)| *address != (Some("hc2".to_owned()), 0x0012));
+            }
             _ = &mut deadline => break,
         }
     }
@@ -153,17 +189,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Adds the parameters of `device` (`None`: the gateway) to `builder`.
-fn add_params<D: Device<Command = Write>>(
-    builder: &mut DeviceBuilder<D>,
+/// Adds the parameters of `device` (`None`: the gateway) among `catalog` to
+/// `builder`: a device builder before the start, the entities added to a
+/// running device after.
+fn add_params<'a>(
+    builder: &mut EntitySet<Write>,
     device: Option<&str>,
-    catalog: &[Param],
+    catalog: impl Iterator<Item = &'a Param>,
     params: &mut Vec<(Address, State<DynValue>)>,
 ) -> Result<(), String> {
-    for param in catalog
-        .iter()
-        .filter(|param| param.device.as_deref() == device)
-    {
+    for param in catalog.filter(|param| param.device.as_deref() == device) {
         let address = (param.device.clone(), param.number);
         let target = address.clone();
         let write = move |state, value| Write {

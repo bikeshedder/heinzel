@@ -115,8 +115,8 @@ unit struct for a device whose entities are all known only at runtime.
   (`Settings::new(host)`, MQTT `Options` from a configuration file, or
   `Settings::memory(&broker)`), Home Assistant (`.home_assistant()`) and the
   restore timeout. The client ID is the device ID. It returns `Running`:
-  the `entities` (the struct), the `commands` and the `handle` to stop the
-  device. Dropping the handle doesn't stop it.
+  the `entities` (the struct), the `commands` and the `handle` to change
+  and stop the device. Dropping the handle doesn't stop it.
 
 ## IDs
 
@@ -232,6 +232,35 @@ adds the child and returns its struct. Children:
   an availability, and the children are available while it is `online`;
 - send their commands to its `Commands` (`child_with` maps them);
 - can have children.
+
+## Changes at runtime
+
+The handle adds and removes entities and children of the running device,
+e.g. when the user changes which parameters are published. It names the
+devices of the tree by their full ID:
+
+```rust,ignore
+let pump: Sensor<f64> = handle
+    .add_entities("thermagate_hg1", |set| set.sensor("pump_speed").name("Pump speed").into())
+    .await?;
+let hc3: Circuit = handle.add_child("thermagate", Circuit::builder("hc3")).await?;
+handle.remove_entity("thermagate_hc2", "room_setpoint").await?;
+handle.remove_child("thermagate_hc3").await?; // and its children
+```
+
+- `add_entities` hands out the same `EntitySet` the builder derefs to, so
+  runtime entities are configured and checked like the others. An invalid
+  change fails and changes nothing. Runtime entities can't be restored
+  (`restore_or`).
+- Removing deletes the retained values, ignores the commands from then on
+  and tells Home Assistant: a removed entity is announced as removed once, a
+  removed child's discovery is deleted. The handles stay usable, but
+  publishing does nothing.
+- Home Assistant gets one discovery message per changed device, shortly
+  after the changes, however many there are; reconnects announce the tree as
+  it is.
+- `Commands` stays open while the device runs, so controls can be added
+  later, unless the command type is `Infallible`.
 
 ## Without the derive
 

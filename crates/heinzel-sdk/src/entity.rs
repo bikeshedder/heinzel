@@ -232,6 +232,8 @@ pub(crate) struct Entity<T> {
     link: OnceLock<Link>,
     /// The last value couldn't be handed to the client; retried.
     dirty: AtomicBool,
+    /// Removed from its device: publishing does nothing.
+    detached: AtomicBool,
 }
 
 /// The value of an entity.
@@ -269,7 +271,7 @@ struct EntityState<T> {
     restore: Restore<T>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -287,6 +289,7 @@ impl<T: Value> Entity<T> {
             validate: Mutex::new(None),
             link: OnceLock::new(),
             dirty: AtomicBool::new(false),
+            detached: AtomicBool::new(false),
         })
     }
 
@@ -300,6 +303,9 @@ impl<T: Value> Entity<T> {
 
     fn publish(&self, value: T) {
         let mut state = lock(&self.state);
+        if self.is_detached() {
+            return;
+        }
         if state.value.value() == Some(&value) && !self.dirty.load(Ordering::Acquire) {
             return;
         }
@@ -318,6 +324,9 @@ impl<T: Value> Entity<T> {
             return;
         }
         let mut state = lock(&self.state);
+        if self.is_detached() {
+            return;
+        }
         if matches!(state.value, Current::Unknown) && !self.dirty.load(Ordering::Acquire) {
             return;
         }
@@ -339,6 +348,15 @@ impl<T: Value> Entity<T> {
             link.retry.notify_one();
         }
         dropped
+    }
+
+    /// Whether the entity was removed from its device; logs it.
+    fn is_detached(&self) -> bool {
+        let detached = self.detached.load(Ordering::Acquire);
+        if detached {
+            debug!(entity = %self.id, "removed from its device, not published");
+        }
+        detached
     }
 
     /// Whether the entity is free text, frozen or not.
@@ -395,6 +413,12 @@ pub(crate) trait AnyEntity: Send + Sync {
     /// broker. Returns the new payload if the value changed.
     fn restore(&self, retained: Option<&str>, done: bool) -> Option<String>;
     fn attach(&self, link: Link);
+    /// Attaches an entity added to a running device and publishes its value,
+    /// if it has one.
+    fn attach_and_publish(&self, link: Link);
+    /// Detaches an entity removed from its device: publishing does nothing
+    /// from now on.
+    fn detach(&self);
     /// The current value to send again if the last one was dropped.
     fn retry(&self) -> Option<Retry>;
     /// The value of `retry` with `version` was sent (`sent`) or not; whether
@@ -428,6 +452,9 @@ impl<T: Value> AnyEntity for Entity<T> {
 
     fn payload(&self) -> Option<String> {
         let state = lock(&self.state);
+        if self.detached.load(Ordering::Acquire) {
+            return None;
+        }
         match state.restore {
             Restore::Pending(_) => None,
             Restore::No | Restore::Done => state.value.payload(),
@@ -472,8 +499,22 @@ impl<T: Value> AnyEntity for Entity<T> {
         let _ = self.link.set(link);
     }
 
+    fn attach_and_publish(&self, link: Link) {
+        let state = lock(&self.state);
+        let _ = self.link.set(link);
+        if let Some(payload) = state.value.payload() {
+            self.send(payload, true);
+        }
+    }
+
+    fn detach(&self) {
+        let _state = lock(&self.state);
+        self.detached.store(true, Ordering::Release);
+        self.dirty.store(false, Ordering::Release);
+    }
+
     fn retry(&self) -> Option<Retry> {
-        if !self.dirty.load(Ordering::Acquire) {
+        if !self.dirty.load(Ordering::Acquire) || self.detached.load(Ordering::Acquire) {
             return None;
         }
         let link = self.link.get()?;
@@ -711,8 +752,8 @@ mod sealed {
 use sealed::Handle;
 
 /// Configures a new entity: a [`Sensor`], [`Control`] or [`Button`] (`H`).
-/// Created by the [`DeviceBuilder`](crate::DeviceBuilder), e.g. with
-/// [`sensor`](crate::DeviceBuilder::sensor).
+/// Created by an [`EntitySet`](crate::EntitySet), e.g. with
+/// [`sensor`](crate::EntitySet::sensor).
 ///
 /// Every method configures the entity and returns the builder. `.into()`
 /// turns it into the handle `H`, or into a [`State`] of the same or a

@@ -17,6 +17,7 @@
 
 use crate::id::Id;
 
+#[derive(Clone)]
 pub(crate) struct Topics {
     /// `<root>/`
     root: String,

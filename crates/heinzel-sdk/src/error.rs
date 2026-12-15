@@ -1,6 +1,6 @@
 use crate::id::InvalidId;
 
-/// Errors from starting a device.
+/// Errors from starting or changing a device.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A device or entity ID breaks the rules of [`Id`](crate::Id).
@@ -28,6 +28,20 @@ pub enum Error {
         /// What is wrong.
         reason: String,
     },
+    /// No device of the tree has this full ID.
+    #[error("unknown device {0:?}")]
+    UnknownDevice(String),
+    /// The device has no entity with this ID.
+    #[error("unknown entity {entity:?} in device {device:?}")]
+    UnknownEntity {
+        /// The device.
+        device: String,
+        /// The entity.
+        entity: String,
+    },
+    /// The root device can't be removed, only stopped.
+    #[error("device {0:?} is the root, not a child")]
+    RootDevice(String),
     /// The MQTT client is closed.
     #[error(transparent)]
     Mqtt(#[from] heinzel_mqtt::Error),

@@ -304,3 +304,67 @@ async fn publishes_the_current_values_after_an_outage() {
     assert_eq!(log.count("publishing resumed"), 1);
     handle.stop().await;
 }
+
+/// After a reconnect, the device announces the tree as changed at runtime.
+#[tokio::test]
+async fn reconnects_with_the_changed_tree() {
+    let port = free_port();
+    let Some(broker) = Mosquitto::start_on(port).await else {
+        return;
+    };
+    let mut builder = Lamp::builder("lamp");
+    let power: State<f64> = builder.sensor("power").into();
+    builder.child(Lamp::builder("bulb"));
+    let mut device_options = options("", port);
+    device_options.reconnect_min = Duration::from_millis(100);
+    let settings = Settings::from(device_options).home_assistant();
+    let Running { handle, .. } = builder.start(settings).await.unwrap();
+    power.publish(5.0);
+    let level: State<u8> = handle
+        .add_entities("lamp", |set| set.sensor("level").into())
+        .await
+        .unwrap();
+    level.publish(3);
+    handle.remove_entity("lamp", "power").await.unwrap();
+    handle.remove_child("lamp_bulb").await.unwrap();
+
+    // A new broker, without the retained messages of the old one.
+    drop(broker);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let broker = Mosquitto::start_on(port).await.unwrap();
+    let observer = broker.connect("observer").await;
+    let values = within(async {
+        loop {
+            let values = retained_values(&observer, "lamp").await;
+            if !values.is_empty() {
+                break values;
+            }
+        }
+    })
+    .await;
+    assert_eq!(
+        values,
+        HashMap::from([("lamp/state/level".to_owned(), "3".to_owned())])
+    );
+    let discovery =
+        within(observer.get("homeassistant/device/lamp/config", Duration::from_secs(1)))
+            .await
+            .unwrap()
+            .unwrap();
+    let discovery: serde_json::Value = serde_json::from_slice(&discovery.payload).unwrap();
+    let components = discovery["components"].as_object().unwrap();
+    assert!(components.contains_key("level"));
+    assert!(
+        !components.contains_key("power") || components["power"]["platform"] == "sensor",
+        "{components:?}"
+    );
+    let bulb = observer
+        .get(
+            "homeassistant/device/lamp_bulb/config",
+            Duration::from_millis(200),
+        )
+        .await
+        .unwrap();
+    assert!(bulb.is_none(), "{bulb:?}");
+    handle.stop().await;
+}

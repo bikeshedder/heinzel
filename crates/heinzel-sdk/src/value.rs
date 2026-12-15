@@ -100,7 +100,7 @@ impl InvalidValue {
 ///
 /// Entities have a [`Value`] type, but [`State<DynValue>`](crate::State)
 /// holds the state of any of them, to keep entities of different types in
-/// one map. [`control_dyn`](crate::DeviceBuilder::control_dyn) maps the
+/// one map. [`control_dyn`](crate::EntitySet::control_dyn) maps the
 /// commands of a control as `DynValue`s.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DynValue {

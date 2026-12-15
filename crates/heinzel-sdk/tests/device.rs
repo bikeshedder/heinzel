@@ -37,6 +37,7 @@ enum Cmd {
 }
 
 /// A device whose entities each test adds.
+#[derive(Debug)]
 struct Dev;
 
 impl Device for Dev {
@@ -436,12 +437,14 @@ async fn retained_commands_are_ignored() {
 }
 
 #[tokio::test]
-async fn devices_without_controls_have_no_commands() {
+async fn commands_stay_open_without_controls() {
+    // Controls can be added at runtime; `Meter`s in `derive.rs` have
+    // `Infallible` commands, which end right away.
     let broker = MemoryBroker::new();
     let mut builder = Dev::builder("thermometer");
     builder.sensor::<f64>("temperature");
     let Running { mut commands, .. } = start(builder, &broker).await;
-    assert!(commands.recv().await.is_none());
+    assert!(tokio::time::timeout(SHORT, commands.recv()).await.is_err());
 }
 
 #[tokio::test]
@@ -977,5 +980,325 @@ mod hass {
         for id in ["message", "label"] {
             assert_eq!(components[id]["value_template"], Json::Null, "{id}");
         }
+    }
+}
+
+/// Entities and children added and removed at runtime.
+mod runtime {
+    use heinzel_sdk::{Control, mqtt::Subscription};
+
+    use super::*;
+
+    /// Longer than the delay of the discovery after changes.
+    const DISCOVERY: Duration = Duration::from_millis(400);
+
+    async fn start<D: Device>(builder: DeviceBuilder<D>, broker: &MemoryBroker) -> Running<D> {
+        builder
+            .start(settings(broker).home_assistant())
+            .await
+            .unwrap()
+    }
+
+    /// A gateway with the child `hc1`.
+    fn gateway() -> DeviceBuilder<Dev> {
+        let mut builder = Dev::builder("gateway");
+        builder.sensor::<bool>("connected");
+        let mut hc1 = Dev::builder("hc1");
+        hc1.sensor::<f64>("flow");
+        builder.child(hc1);
+        builder
+    }
+
+    /// Subscribes to the discovery of `device`, past its retained one.
+    async fn discoveries(broker: &MemoryBroker, device: &str) -> Subscription {
+        let mut subscription = observer(broker)
+            .subscribe(
+                format!("homeassistant/device/{device}/config"),
+                QoS::AtLeastOnce,
+            )
+            .await
+            .unwrap();
+        while let Ok(Some(_)) = tokio::time::timeout(SHORT, subscription.recv()).await {}
+        subscription
+    }
+
+    /// The components of the discovery messages that arrive within
+    /// [`DISCOVERY`]; `null` for an empty payload.
+    async fn announced(subscription: &mut Subscription) -> Vec<Json> {
+        let mut announced = Vec::new();
+        while let Ok(Some(message)) = tokio::time::timeout(DISCOVERY, subscription.recv()).await {
+            announced.push(match message.payload.is_empty() {
+                true => Json::Null,
+                false => {
+                    serde_json::from_slice::<Json>(&message.payload).unwrap()["components"].clone()
+                }
+            });
+        }
+        announced
+    }
+
+    fn keys(components: &Json) -> Vec<&str> {
+        components
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn adds_entities_to_a_child() {
+        let broker = MemoryBroker::new();
+        let Running {
+            mut commands,
+            handle,
+            ..
+        } = start(gateway(), &broker).await;
+        let mut discovery = discoveries(&broker, "gateway_hc1").await;
+
+        let (temperature, _mode): (Sensor<f64>, Control<Mode>) = handle
+            .add_entities("gateway_hc1", |set| {
+                (
+                    set.sensor("temperature")
+                        .unit(UnitOfTemperature::Celsius)
+                        .into(),
+                    set.control("mode", Cmd::Mode).into(),
+                )
+            })
+            .await
+            .unwrap();
+        temperature.publish(21.5);
+        assert_eq!(
+            retained(&broker, "gateway/state/hc1/temperature").unwrap(),
+            "21.5"
+        );
+
+        let announced = announced(&mut discovery).await;
+        assert_eq!(announced.len(), 1, "one discovery for both entities");
+        assert_eq!(keys(&announced[0]), ["flow", "mode", "temperature"]);
+        assert_eq!(
+            announced[0]["mode"]["command_topic"],
+            "gateway/command/hc1/mode"
+        );
+
+        send(&broker, &[("gateway/command/hc1/mode", "eco")], false).await;
+        assert_eq!(received(&mut commands).await, [Cmd::Mode(Mode::Eco)]);
+    }
+
+    #[tokio::test]
+    async fn values_published_while_adding_are_published() {
+        let broker = MemoryBroker::new();
+        let Running { handle, .. } = start(gateway(), &broker).await;
+        handle
+            .add_entities("gateway", |set| {
+                let level: Sensor<u8> = set.sensor("level").into();
+                level.publish(3);
+            })
+            .await
+            .unwrap();
+        assert_eq!(retained(&broker, "gateway/state/level").unwrap(), "3");
+    }
+
+    #[tokio::test]
+    async fn removes_entities() {
+        let broker = MemoryBroker::new();
+        let mut builder = Dev::builder("lamp");
+        let power: Sensor<f64> = builder.sensor("power").into();
+        builder.sensor::<u8>("level");
+        builder.control("on", Cmd::Enabled);
+        let Running {
+            mut commands,
+            handle,
+            ..
+        } = start(builder, &broker).await;
+        power.publish(5.0);
+        assert_eq!(retained(&broker, "lamp/state/power").unwrap(), "5");
+        let mut discovery = discoveries(&broker, "lamp").await;
+
+        handle.remove_entity("lamp", "power").await.unwrap();
+        handle.remove_entity("lamp", "on").await.unwrap();
+        assert_eq!(retained(&broker, "lamp/state/power"), None);
+        power.publish(6.0);
+        assert_eq!(retained(&broker, "lamp/state/power"), None, "detached");
+        send(&broker, &[("lamp/command/on", "true")], false).await;
+        assert_eq!(received(&mut commands).await, []);
+
+        let announced_once = announced(&mut discovery).await;
+        assert_eq!(announced_once.len(), 1, "one discovery for both");
+        assert_eq!(announced_once[0]["on"], json!({"platform": "switch"}));
+        assert_eq!(announced_once[0]["power"], json!({"platform": "sensor"}));
+        assert_eq!(keys(&announced_once[0]), ["level", "on", "power"]);
+
+        // Later announcements leave them out.
+        send(&broker, &[("homeassistant/status", "online")], false).await;
+        let later = announced(&mut discovery).await;
+        assert_eq!(later.len(), 1);
+        assert_eq!(keys(&later[0]), ["level"]);
+
+        assert!(matches!(
+            handle.remove_entity("lamp", "power").await,
+            Err(Error::UnknownEntity { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn adds_and_removes_children() {
+        let broker = MemoryBroker::new();
+        let Running {
+            mut commands,
+            handle,
+            ..
+        } = start(gateway(), &broker).await;
+
+        let mut hc2 = Dev::builder("hc2").name("Heating circuit 2");
+        let flow: Sensor<f64> = hc2.sensor("flow").into();
+        hc2.button("reset", || Cmd::Unlock);
+        let mut valve = Dev::builder("valve");
+        let position: Sensor<u8> = valve.sensor("position").into();
+        hc2.child(valve);
+        handle.add_child("gateway", hc2).await.unwrap();
+        flow.publish(30.0);
+        position.publish(40);
+        tokio::time::sleep(DISCOVERY).await;
+
+        let discovery = |device: &str| {
+            retained(&broker, &format!("homeassistant/device/{device}/config"))
+                .map(|payload| serde_json::from_str::<Json>(&payload).unwrap())
+        };
+        let hc2 = discovery("gateway_hc2").unwrap();
+        assert_eq!(hc2["device"]["via_device"], "heinzel_gateway");
+        assert_eq!(keys(&hc2["components"]), ["flow", "reset"]);
+        let valve = discovery("gateway_hc2_valve").unwrap();
+        assert_eq!(valve["device"]["via_device"], "heinzel_gateway_hc2");
+        assert_eq!(
+            retained(&broker, "gateway/state/hc2/valve/position").unwrap(),
+            "40"
+        );
+        send(&broker, &[("gateway/command/hc2/reset", "PRESS")], false).await;
+        assert_eq!(received(&mut commands).await, [Cmd::Unlock]);
+
+        handle.remove_child("gateway_hc2").await.unwrap();
+        for device in ["gateway_hc2", "gateway_hc2_valve"] {
+            assert_eq!(discovery(device), None, "{device}");
+        }
+        for topic in ["gateway/state/hc2/flow", "gateway/state/hc2/valve/position"] {
+            assert_eq!(retained(&broker, topic), None, "{topic}");
+        }
+        flow.publish(31.0);
+        assert_eq!(retained(&broker, "gateway/state/hc2/flow"), None);
+        send(&broker, &[("gateway/command/hc2/reset", "PRESS")], false).await;
+        assert_eq!(received(&mut commands).await, []);
+        tokio::time::sleep(DISCOVERY).await;
+        assert_eq!(discovery("gateway_hc2"), None, "not announced again");
+        assert!(discovery("gateway_hc1").is_some());
+
+        assert!(matches!(
+            handle.remove_child("gateway").await,
+            Err(Error::RootDevice(_))
+        ));
+        assert!(matches!(
+            handle.remove_child("gateway_hc2").await,
+            Err(Error::UnknownDevice(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn invalid_changes_change_nothing() {
+        let broker = MemoryBroker::new();
+        let Running { handle, .. } = start(gateway(), &broker).await;
+        let mut discovery = discoveries(&broker, "gateway").await;
+
+        let added = handle
+            .add_entities("gateway", |set| {
+                set.sensor::<f64>("fine");
+                set.sensor::<f64>("Not-Fine");
+            })
+            .await;
+        assert!(matches!(added, Err(Error::InvalidId(_))), "{added:?}");
+        let added = handle
+            .add_entities("gateway", |set| {
+                set.sensor::<f64>("connected");
+            })
+            .await;
+        assert!(
+            matches!(added, Err(Error::DuplicateEntity { .. })),
+            "{added:?}"
+        );
+        let added = handle
+            .add_entities("gateway", |set| {
+                set.sensor::<f64>("hc1");
+            })
+            .await;
+        assert!(
+            matches!(added, Err(Error::InvalidEntity { .. })),
+            "{added:?}"
+        );
+        let added = handle
+            .add_entities("gateway", |set| {
+                set.control("current", Cmd::Current).restore_or(6);
+            })
+            .await;
+        assert!(
+            matches!(added, Err(Error::InvalidEntity { .. })),
+            "{added:?}"
+        );
+        let added = handle
+            .add_entities("gateway_hc9", |set| {
+                set.sensor::<f64>("fine");
+            })
+            .await;
+        assert!(matches!(added, Err(Error::UnknownDevice(_))), "{added:?}");
+        let added = handle.add_child("gateway", Dev::builder("hc1")).await;
+        assert!(matches!(added, Err(Error::DuplicateDevice(_))), "{added:?}");
+        let added = handle.add_child("gateway", Dev::builder("connected")).await;
+        assert!(
+            matches!(added, Err(Error::InvalidEntity { .. })),
+            "{added:?}"
+        );
+        let mut invalid = Dev::builder("hc2");
+        invalid.sensor::<f64>("a__b");
+        let added = handle.add_child("gateway", invalid).await;
+        assert!(matches!(added, Err(Error::InvalidId(_))), "{added:?}");
+        assert_eq!(announced(&mut discovery).await, Vec::<Json>::new());
+
+        // None of them was added.
+        handle
+            .add_entities("gateway", |set| {
+                set.sensor::<f64>("fine");
+            })
+            .await
+            .unwrap();
+        handle
+            .add_child("gateway", Dev::builder("hc2"))
+            .await
+            .unwrap();
+        let announced = announced(&mut discovery).await;
+        assert_eq!(announced.len(), 1);
+        assert_eq!(keys(&announced[0]), ["connected", "fine"]);
+    }
+
+    #[tokio::test]
+    async fn home_assistant_gets_the_current_tree() {
+        let broker = MemoryBroker::new();
+        let Running { handle, .. } = start(gateway(), &broker).await;
+        handle
+            .add_entities("gateway", |set| {
+                set.sensor::<f64>("added");
+            })
+            .await
+            .unwrap();
+        handle.remove_child("gateway_hc1").await.unwrap();
+        tokio::time::sleep(DISCOVERY).await;
+        let topics = [
+            "homeassistant/device/gateway/config",
+            "homeassistant/device/gateway_hc1/config",
+        ];
+        send(&broker, &topics.map(|topic| (topic, "")), true).await;
+
+        send(&broker, &[("homeassistant/status", "online")], false).await;
+        tokio::time::sleep(SHORT).await;
+        let gateway: Json = serde_json::from_str(&retained(&broker, topics[0]).unwrap()).unwrap();
+        assert_eq!(keys(&gateway["components"]), ["added", "connected"]);
+        assert_eq!(retained(&broker, topics[1]), None);
     }
 }

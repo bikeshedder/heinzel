@@ -23,7 +23,7 @@ use crate::{
 
 /// The discovery topic and payload of a device. Children are linked to their
 /// parent (`via_device`) and available while the root is.
-pub(crate) fn discovery(prefix: &str, node: &Node, root: &Node) -> (String, Vec<u8>) {
+pub(crate) fn discovery(prefix: &str, node: &Node, availability: String) -> (String, Vec<u8>) {
     let Node {
         id, info, topics, ..
     } = node;
@@ -31,6 +31,14 @@ pub(crate) fn discovery(prefix: &str, node: &Node, root: &Node) -> (String, Vec<
         .entities
         .iter()
         .map(|entity| (entity.id().to_owned(), component(id, topics, &**entity)))
+        .chain(node.removed.iter().map(|(entity, platform)| {
+            (
+                entity.clone(),
+                Component::Removed {
+                    platform: (*platform).to_owned(),
+                },
+            )
+        }))
         .collect::<BTreeMap<_, _>>();
     let discovery = DeviceDiscovery {
         components,
@@ -53,16 +61,21 @@ pub(crate) fn discovery(prefix: &str, node: &Node, root: &Node) -> (String, Vec<
         },
         shared: SharedOptions {
             availability: vec![Availability {
-                topic: root.topics.availability(),
+                topic: availability,
                 ..Default::default()
             }],
             ..Default::default()
         },
         ..Default::default()
     };
-    let topic = heinzel_hass::discovery::device_topic(prefix, None, id);
+    let topic = topic(prefix, id);
     let payload = serde_json::to_vec(&discovery).expect("discovery payloads always serialize");
     (topic, payload)
+}
+
+/// The discovery topic of a device.
+pub(crate) fn topic(prefix: &str, id: &Id) -> String {
+    heinzel_hass::discovery::device_topic(prefix, None, id)
 }
 
 /// The Home Assistant device identifier of a device.

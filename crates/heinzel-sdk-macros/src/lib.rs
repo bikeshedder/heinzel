@@ -219,9 +219,9 @@ fn expand(input: &DeriveInput, derive: Derive) -> syn::Result<TokenStream2> {
             impl ::heinzel_sdk::Entities for #name {
                 type Command = #command_type;
 
-                fn add<D: ::heinzel_sdk::Device>(
-                    builder: &mut ::heinzel_sdk::DeviceBuilder<D>,
-                    map: ::heinzel_sdk::CommandMap<Self::Command, D::Command>,
+                fn add<C: ::core::marker::Send + 'static>(
+                    builder: &mut ::heinzel_sdk::EntitySet<C>,
+                    map: ::heinzel_sdk::CommandMap<Self::Command, C>,
                 ) -> Self {
                     let _ = ::heinzel_sdk::__derive::EntitiesKeys #(#struct_calls)*;
                     let _ = &map;
