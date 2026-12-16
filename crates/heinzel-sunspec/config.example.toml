@@ -1,11 +1,11 @@
 # heinzel-sunspec configuration. Copy it, e.g. to heinzel-sunspec.toml, and
 # pass the path as the only argument.
 
-# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+[device]
+# Lowercase letters, digits and single underscores. The first level of all
+# topics.
 id = "solar_inverter"
 name = "Solar inverter"
-# Announce the inverter to Home Assistant (device discovery). Default: true.
-home_assistant = true
 
 [modbus]
 addr = "192.168.1.10:502"
@@ -18,3 +18,13 @@ host = "localhost"
 client_id = "heinzel-sunspec"
 # username = "heinzel"
 # password = "secret"
+
+# Home Assistant (device discovery). Every key is optional; these are the
+# defaults.
+[home_assistant]
+# enabled = true
+# discovery_prefix = "homeassistant"
+# status_topic = "homeassistant/status"
+# Replaces the device ID at the start of the generated entity IDs, e.g. to
+# keep those of an earlier integration. Default: none.
+# entity_id_prefix = "old"

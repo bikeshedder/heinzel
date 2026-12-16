@@ -1,11 +1,11 @@
-# heinzel-waveshare-modbus-rtu-relay_16ch
+# heinzel-waveshare-modbus-rtu-relay-16ch
 
 Integration for the [Waveshare Modbus RTU Relay 16CH][product]: switches its
 relays via Modbus RTU and runs the board as a heinzel device, announced to
 Home Assistant with one switch per relay.
 
 ```sh
-heinzel-waveshare-modbus-rtu-relay_16ch heinzel-waveshare-modbus-rtu-relay_16ch.toml
+heinzel-waveshare-modbus-rtu-relay-16ch heinzel-waveshare-modbus-rtu-relay-16ch.toml
 ```
 
 The configuration is described in [`config.example.toml`](config.example.toml).
@@ -13,7 +13,7 @@ The configuration is described in [`config.example.toml`](config.example.toml).
 
 ## Entities
 
-Topics start with the device ID (`id` in the configuration). Each configured
+Topics start with the device ID (`id` in `[device]` in the configuration). Each configured
 relay is one switch, `<id>/state/<entity ID>`, with the payloads `true` and
 `false`; commands go to `<id>/command/<entity ID>`. The entity ID is
 `relay_<channel>` unless set with `id`. Without relays in the configuration,

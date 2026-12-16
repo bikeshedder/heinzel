@@ -2,20 +2,15 @@
 
 use std::time::Duration;
 
-use heinzel_sdk::mqtt::Options;
+use heinzel_sdk::{DeviceConfig, HomeAssistantConfig, mqtt::Options};
 use serde::{Deserialize, Deserializer};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// The device ID: lowercase letters, digits and hyphens, e.g.
-    /// `energy_meter_heat_pump`. Prefix of all topics.
-    pub id: String,
-    /// Human-readable name, e.g. `Heat pump`.
-    pub name: String,
-    /// Announces the meter to Home Assistant. Default: `true`.
-    #[serde(default = "yes")]
-    pub home_assistant: bool,
+    pub device: DeviceConfig,
+    #[serde(default)]
+    pub home_assistant: HomeAssistantConfig,
     pub modbus: ModbusConfig,
     pub mqtt: Options,
 }
@@ -33,10 +28,6 @@ pub struct ModbusConfig {
     /// Seconds between two readings. Default: 0.5.
     #[serde(default = "default_poll_interval", deserialize_with = "seconds")]
     pub poll_interval: Duration,
-}
-
-fn yes() -> bool {
-    true
 }
 
 fn default_baud() -> u32 {
@@ -59,9 +50,9 @@ mod tests {
     #[test]
     fn parses_the_example() {
         let config: Config = toml::from_str(include_str!("../config.example.toml")).unwrap();
-        assert_eq!(config.id, "energy_meter_heat_pump");
+        assert_eq!(config.device.id.as_str(), "energy_meter_heat_pump");
         assert_eq!(config.modbus.unit, 1);
         assert_eq!(config.modbus.poll_interval, Duration::from_millis(500));
-        assert!(config.home_assistant);
+        assert!(config.home_assistant.enabled);
     }
 }

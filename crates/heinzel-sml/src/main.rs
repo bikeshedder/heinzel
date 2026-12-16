@@ -48,11 +48,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.serial.baud,
     ))?;
 
-    let builder = Meter::builder(config.id).name(config.name);
-    let mut settings = Settings::from(config.mqtt);
-    if config.home_assistant {
-        settings = settings.home_assistant();
-    }
+    let builder = Meter::builder(config.device.id).name(config.device.name);
+    let settings = Settings::from(config.mqtt).home_assistant_config(&config.home_assistant);
     // A meter has no commands; `_commands` only ends with the device.
     let Running {
         entities: meter,

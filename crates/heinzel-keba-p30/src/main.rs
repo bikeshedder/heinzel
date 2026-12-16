@@ -52,14 +52,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let serial_number = read(&mut ctx, SERIAL_NUMBER).await?;
     info!(max_current, serial_number, "connected");
 
-    let builder = Wallbox::define(config.id, u16::try_from(max_current).unwrap_or(u16::MAX))
-        .name(config.name)
-        .serial_number(serial_number.to_string())
-        .configuration_url(format!("http://{}/", config.modbus.address.ip()));
-    let mut settings = Settings::from(config.mqtt);
-    if config.home_assistant {
-        settings = settings.home_assistant();
-    }
+    let builder = Wallbox::define(
+        config.device.id,
+        u16::try_from(max_current).unwrap_or(u16::MAX),
+    )
+    .name(config.device.name)
+    .serial_number(serial_number.to_string())
+    .configuration_url(format!("http://{}/", config.modbus.address.ip()));
+    let settings = Settings::from(config.mqtt).home_assistant_config(&config.home_assistant);
     let Running {
         entities: wallbox,
         mut commands,

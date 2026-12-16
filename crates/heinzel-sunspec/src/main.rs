@@ -97,12 +97,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "connected"
     );
 
-    let mut settings = Settings::from(config.mqtt);
-    if config.home_assistant {
-        settings = settings.home_assistant();
-    }
-    let mut builder = Inverter::builder(config.id)
-        .name(config.name)
+    let settings = Settings::from(config.mqtt).home_assistant_config(&config.home_assistant);
+    let mut builder = Inverter::builder(config.device.id)
+        .name(config.device.name)
         .manufacturer(common.mn)
         .model(common.md)
         .serial_number(common.sn);

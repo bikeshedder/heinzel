@@ -12,7 +12,7 @@ One process per wallbox. `RUST_LOG` sets the log level (default `info`).
 
 ## Entities
 
-Topics start with the device ID (`id` in the configuration). Payloads are
+Topics start with the device ID (`id` in `[device]` in the configuration). Payloads are
 plain text.
 
 | Entity | Topic | Payload |

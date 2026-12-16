@@ -551,9 +551,11 @@ dependencies = [
  "heinzel-hass",
  "heinzel-mqtt",
  "heinzel-sdk-macros",
+ "serde",
  "serde_json",
  "thiserror",
  "tokio",
+ "toml",
  "tracing",
  "tracing-subscriber",
 ]

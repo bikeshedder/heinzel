@@ -4,6 +4,8 @@ use std::{fmt, time::Duration};
 
 use heinzel_mqtt::{Client, MemoryBroker, Options};
 
+use crate::{HomeAssistantConfig, Id};
+
 /// How long `start` waits for the broker and for retained values by default.
 const DEFAULT_RESTORE_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -88,6 +90,19 @@ impl Settings {
         self.hass = Some(HomeAssistant {
             discovery_prefix: discovery_prefix.into(),
             status_topic: status_topic.into(),
+            entity_id_prefix: None,
+        });
+        self
+    }
+
+    /// Applies the `[home_assistant]` table of a configuration file: like
+    /// [`home_assistant_with`](Self::home_assistant_with), with the entity ID
+    /// prefix, if `enabled`; otherwise turns Home Assistant off.
+    pub fn home_assistant_config(mut self, config: &HomeAssistantConfig) -> Self {
+        self.hass = config.enabled.then(|| HomeAssistant {
+            discovery_prefix: config.discovery_prefix.clone(),
+            status_topic: config.status_topic.clone(),
+            entity_id_prefix: config.entity_id_prefix.clone(),
         });
         self
     }
@@ -98,6 +113,8 @@ impl Settings {
 pub(crate) struct HomeAssistant {
     pub discovery_prefix: String,
     pub status_topic: String,
+    /// Replaces the root's ID in generated default entity IDs.
+    pub entity_id_prefix: Option<Id>,
 }
 
 /// Connects with `options`. An empty client ID becomes the device's ID.

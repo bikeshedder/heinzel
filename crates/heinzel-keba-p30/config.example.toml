@@ -1,11 +1,11 @@
 # heinzel-keba-p30 configuration. Copy it, e.g. to heinzel-keba-p30-left.toml,
 # and pass the path as the only argument.
 
-# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+[device]
+# Lowercase letters, digits and single underscores. The first level of all
+# topics.
 id = "charging_station_left"
 name = "Wallbox Left"
-# Announce the wallbox to Home Assistant (device discovery). Default: true.
-home_assistant = true
 
 [modbus]
 address = "192.0.2.30:502"
@@ -18,3 +18,13 @@ host = "localhost"
 client_id = "heinzel-keba-p30-left"
 # username = "heinzel"
 # password = "secret"
+
+# Home Assistant (device discovery). Every key is optional; these are the
+# defaults.
+[home_assistant]
+# enabled = true
+# discovery_prefix = "homeassistant"
+# status_topic = "homeassistant/status"
+# Replaces the device ID at the start of the generated entity IDs, e.g. to
+# keep those of an earlier integration. Default: none.
+# entity_id_prefix = "old"

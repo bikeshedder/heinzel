@@ -13,7 +13,7 @@ The configuration is described in [`config.example.toml`](config.example.toml).
 
 ## Entities
 
-Topics start with the device ID (`id` in the configuration). Payloads are
+Topics start with the device ID (`id` in `[device]` in the configuration). Payloads are
 plain numbers.
 
 | Entity | Topic | OBIS | Unit |

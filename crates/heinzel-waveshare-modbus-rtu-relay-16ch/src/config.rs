@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use heinzel_sdk::mqtt::Options;
+use heinzel_sdk::{DeviceConfig, HomeAssistantConfig, mqtt::Options};
 use serde::{Deserialize, Deserializer};
 
 /// The number of relays on the board.
@@ -11,14 +11,9 @@ pub const CHANNELS: u8 = 16;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// The device ID: lowercase letters, digits and hyphens, e.g. `relays`.
-    /// Prefix of all topics.
-    pub id: String,
-    /// Human-readable name, e.g. `Relays`.
-    pub name: String,
-    /// Announces the relays to Home Assistant. Default: `true`.
-    #[serde(default = "yes")]
-    pub home_assistant: bool,
+    pub device: DeviceConfig,
+    #[serde(default)]
+    pub home_assistant: HomeAssistantConfig,
     pub modbus: ModbusConfig,
     pub mqtt: Options,
     /// The relays to announce; all 16 if empty.
@@ -103,10 +98,6 @@ impl<'de> Deserialize<'de> for Channel {
     }
 }
 
-fn yes() -> bool {
-    true
-}
-
 fn default_baud() -> u32 {
     9600
 }
@@ -125,6 +116,7 @@ mod tests {
     use super::*;
 
     const MINIMAL: &str = r#"
+        [device]
         id = "relays"
         name = "Relays"
         [modbus]
@@ -138,9 +130,9 @@ mod tests {
     #[test]
     fn parses_the_example() {
         let config: Config = toml::from_str(include_str!("../config.example.toml")).unwrap();
-        assert_eq!(config.id, "relays");
+        assert_eq!(config.device.id.as_str(), "relays");
         assert_eq!(config.modbus.poll_interval, Duration::from_secs(1));
-        assert!(config.home_assistant);
+        assert!(config.home_assistant.enabled);
         let relays = config.relays();
         assert_eq!(relays.len(), 2);
         assert_eq!(relays[0].entity_id(), "garden_pump");

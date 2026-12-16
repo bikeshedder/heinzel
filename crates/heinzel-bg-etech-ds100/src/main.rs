@@ -92,17 +92,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     ))?;
     let mut ctx = tokio_modbus::client::rtu::attach_slave(serial, Slave(config.modbus.unit));
 
-    let mut settings = Settings::from(config.mqtt);
-    if config.home_assistant {
-        settings = settings.home_assistant();
-    }
+    let settings = Settings::from(config.mqtt).home_assistant_config(&config.home_assistant);
     // A meter has no commands; `_commands` only ends with the device.
     let Running {
         entities: meter,
         commands: _commands,
         handle,
-    } = Meter::builder(config.id)
-        .name(config.name)
+    } = Meter::builder(config.device.id)
+        .name(config.device.name)
         .start(settings)
         .await?;
 

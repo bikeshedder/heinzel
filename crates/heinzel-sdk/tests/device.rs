@@ -1496,3 +1496,128 @@ mod keys {
         );
     }
 }
+
+mod config {
+    use heinzel_sdk::HomeAssistantConfig;
+
+    use super::*;
+
+    fn discovery(broker: &MemoryBroker, topic: &str) -> Option<Json> {
+        retained(broker, topic).map(|payload| serde_json::from_str(&payload).unwrap())
+    }
+
+    #[tokio::test]
+    async fn custom_discovery_prefix_and_status_topic() {
+        let broker = MemoryBroker::new();
+        let config = HomeAssistantConfig {
+            discovery_prefix: "ha".to_owned(),
+            status_topic: "ha_status/online".to_owned(),
+            ..Default::default()
+        };
+        let mut builder = Dev::builder("lamp");
+        builder.control("on", Cmd::Enabled);
+        let _running = builder
+            .start(settings(&broker).home_assistant_config(&config))
+            .await
+            .unwrap();
+        let topic = "ha/device/lamp/config";
+        assert!(discovery(&broker, topic).is_some());
+        assert_eq!(retained(&broker, "homeassistant/device/lamp/config"), None);
+
+        send(&broker, &[(topic, "")], true).await;
+        send(&broker, &[("ha_status/online", "online")], false).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(discovery(&broker, topic).is_some());
+    }
+
+    #[tokio::test]
+    async fn entity_id_prefix_replaces_the_root_id() {
+        let broker = MemoryBroker::new();
+        let config = HomeAssistantConfig {
+            entity_id_prefix: Some("altherma".try_into().unwrap()),
+            ..Default::default()
+        };
+        let mut gateway = Dev::builder("thermagate");
+        gateway.sensor::<bool>("bus_connected");
+        gateway
+            .sensor::<f64>("pressure")
+            .default_entity_id("sensor.water_pressure");
+        let mut hg1 = Dev::builder("hg1");
+        let outside: Sensor<f64> = hg1.sensor("outside_temp").into();
+        gateway.child(hg1);
+        let Running { handle, .. } = gateway
+            .start(settings(&broker).home_assistant_config(&config))
+            .await
+            .unwrap();
+        outside.publish(3.5);
+
+        let root = discovery(&broker, "homeassistant/device/thermagate/config").unwrap();
+        let connected = &root["components"]["bus_connected"];
+        assert_eq!(
+            connected["default_entity_id"],
+            "binary_sensor.altherma_bus_connected"
+        );
+        assert_eq!(connected["unique_id"], "thermagate_bus_connected");
+        assert_eq!(connected["state_topic"], "thermagate/state/bus_connected");
+        assert_eq!(
+            root["components"]["pressure"]["default_entity_id"],
+            "sensor.water_pressure"
+        );
+        assert_eq!(root["device"]["identifiers"], json!(["thermagate"]));
+
+        let child = discovery(&broker, "homeassistant/device/thermagate_hg1/config").unwrap();
+        let outside_temp = &child["components"]["outside_temp"];
+        assert_eq!(
+            outside_temp["default_entity_id"],
+            "sensor.altherma_hg1_outside_temp"
+        );
+        assert_eq!(outside_temp["unique_id"], "thermagate_hg1_outside_temp");
+        assert_eq!(
+            outside_temp["state_topic"],
+            "thermagate/state/hg1/outside_temp"
+        );
+        assert_eq!(child["device"]["identifiers"], json!(["thermagate_hg1"]));
+        assert_eq!(
+            retained(&broker, "thermagate/state/hg1/outside_temp").unwrap(),
+            "3.5"
+        );
+
+        // Children added at runtime, too.
+        let mut hc1 = Dev::builder("hc1");
+        hc1.sensor::<f64>("flow_temp");
+        handle.add_child("thermagate", hc1).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let child = discovery(&broker, "homeassistant/device/thermagate_hc1/config").unwrap();
+        assert_eq!(
+            child["components"]["flow_temp"]["default_entity_id"],
+            "sensor.altherma_hc1_flow_temp"
+        );
+    }
+
+    #[tokio::test]
+    async fn disabled_publishes_no_discovery() {
+        let broker = MemoryBroker::new();
+        let config = HomeAssistantConfig {
+            enabled: false,
+            ..Default::default()
+        };
+        let watcher = observer(&broker);
+        let mut discoveries = watcher
+            .subscribe("homeassistant/#", QoS::AtLeastOnce)
+            .await
+            .unwrap();
+        let mut builder = Dev::builder("lamp");
+        builder.control("on", Cmd::Enabled);
+        let _running = builder
+            .start(settings(&broker).home_assistant_config(&config))
+            .await
+            .unwrap();
+        send(&broker, &[("homeassistant/status", "online")], false).await;
+        let message = tokio::time::timeout(Duration::from_millis(200), discoveries.recv()).await;
+        let topic = message.ok().flatten().map(|message| message.topic);
+        assert_eq!(topic.as_deref(), Some("homeassistant/status"));
+        let message = tokio::time::timeout(Duration::from_millis(200), discoveries.recv()).await;
+        assert!(message.is_err(), "{message:?}");
+        assert_eq!(retained(&broker, "homeassistant/device/lamp/config"), None);
+    }
+}

@@ -5,6 +5,7 @@
 )]
 #![warn(missing_docs)]
 
+mod config;
 mod device;
 mod discovery;
 mod drops;
@@ -18,6 +19,7 @@ mod topics;
 mod units;
 mod value;
 
+pub use config::{DeviceConfig, HomeAssistantConfig};
 pub use device::{Commands, Device, DeviceBuilder, DeviceHandle, Running};
 pub use entities::EntitySet;
 #[doc(hidden)]

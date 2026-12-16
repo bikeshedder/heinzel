@@ -1,11 +1,11 @@
 # heinzel-bg-etech-ds100 configuration. Copy it, e.g. to
 # heinzel-bg-etech-ds100.toml, and pass the path as the only argument.
 
-# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+[device]
+# Lowercase letters, digits and single underscores. The first level of all
+# topics.
 id = "energy_meter_heat_pump"
 name = "Heat pump"
-# Announce the meter to Home Assistant (device discovery). Default: true.
-home_assistant = true
 
 [modbus]
 device = "/dev/ttyACM0"
@@ -19,3 +19,13 @@ host = "localhost"
 client_id = "heinzel-bg-etech-ds100"
 # username = "heinzel"
 # password = "secret"
+
+# Home Assistant (device discovery). Every key is optional; these are the
+# defaults.
+[home_assistant]
+# enabled = true
+# discovery_prefix = "homeassistant"
+# status_topic = "homeassistant/status"
+# Replaces the device ID at the start of the generated entity IDs, e.g. to
+# keep those of an earlier integration. Default: none.
+# entity_id_prefix = "old"

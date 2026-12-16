@@ -69,17 +69,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config: Config = toml::from_str(&fs::read_to_string(&args.config_file)?)?;
     info!(sensors = config.sensors.len(), "starting");
 
-    let mut settings = Settings::from(config.mqtt);
-    if config.home_assistant {
-        settings = settings.home_assistant();
-    }
+    let settings = Settings::from(config.mqtt).home_assistant_config(&config.home_assistant);
     // Thermometers have no commands; `_commands` only ends with the device.
     let Running {
         entities: thermometers,
         commands: _commands,
         handle,
-    } = Thermometers::define(config.id, &config.sensors)
-        .name(config.name)
+    } = Thermometers::define(config.device.id, &config.sensors)
+        .name(config.device.name)
         .start(settings)
         .await?;
 

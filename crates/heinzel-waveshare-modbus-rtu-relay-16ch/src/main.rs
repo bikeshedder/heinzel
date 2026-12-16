@@ -94,16 +94,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("no firmware version")?;
     info!(version, "connected");
 
-    let mut settings = Settings::from(config.mqtt.clone());
-    if config.home_assistant {
-        settings = settings.home_assistant();
-    }
+    let settings =
+        Settings::from(config.mqtt.clone()).home_assistant_config(&config.home_assistant);
     let Running {
         entities: board,
         mut commands,
         handle,
-    } = Board::define(config.id.clone(), &config.relays())
-        .name(config.name.clone())
+    } = Board::define(config.device.id.clone(), &config.relays())
+        .name(config.device.name.clone())
         .sw_version(version)
         .start(settings)
         .await?;

@@ -118,6 +118,44 @@ unit struct for a device whose entities are all known only at runtime.
   the `entities` (the struct), the `commands` and the `handle` to change
   and stop the device. Dropping the handle doesn't stop it.
 
+## Configuration
+
+Integrations read the same settings from their configuration files, one
+table each, as fields of their own `Config`:
+
+```rust,ignore
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Config {
+    device: heinzel_sdk::DeviceConfig,
+    mqtt: heinzel_sdk::mqtt::Options,
+    #[serde(default)]
+    home_assistant: heinzel_sdk::HomeAssistantConfig,
+    // the integration's own tables
+}
+
+let settings = Settings::from(config.mqtt).home_assistant_config(&config.home_assistant);
+let running = Wallbox::builder(config.device.id).name(config.device.name).start(settings).await?;
+```
+
+```toml
+[device]
+id = "thermagate"        # checked while loading: an invalid ID fails here
+name = "Thermagate"
+
+[mqtt]
+host = "localhost"
+client_id = "thermagate"
+
+[home_assistant]         # optional; every key has a default
+enabled = true
+discovery_prefix = "homeassistant"
+status_topic = "homeassistant/status"
+entity_id_prefix = "altherma"   # default: none
+```
+
+`[home_assistant]` is described [below](#home-assistant).
+
 ## IDs and keys
 
 Device and entity IDs are lowercase letters, digits and single
@@ -339,6 +377,19 @@ Assistant's data would turn a rename of the library into new devices.
 `homeassistant` and its birth message on `homeassistant/status`. For an MQTT
 integration configured otherwise, `.home_assistant_with(prefix,
 status_topic)` sets both; they are separate settings in Home Assistant.
+
+`.home_assistant_config(&config)` applies a `[home_assistant]` table:
+
+- **`enabled`**: announce the device (default `true`); `false` turns Home
+  Assistant off.
+- **`discovery_prefix`**, **`status_topic`**: as for
+  `.home_assistant_with`.
+- **`entity_id_prefix`** replaces the device ID at the start of the
+  generated default entity IDs, e.g. to keep those of an earlier
+  integration: with `altherma`, entity `outside_temp` of child `hg1` of
+  `thermagate` gets `sensor.altherma_hg1_outside_temp`, and a root entity
+  `sensor.altherma_<entity>`. An entity's own `.default_entity_id(…)` still
+  wins. Topics, unique IDs and device identifiers don't change.
 
 ## License
 

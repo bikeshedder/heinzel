@@ -1,11 +1,11 @@
 # heinzel-ds18b20 configuration. Copy it, e.g. to heinzel-ds18b20.toml, and
 # pass the path as the only argument.
 
-# Device ID: lowercase letters, digits and hyphens. Prefix of all topics.
+[device]
+# Lowercase letters, digits and single underscores. The first level of all
+# topics.
 id = "ds18b20"
 name = "DS18B20"
-# Announce the sensors to Home Assistant (device discovery). Default: true.
-home_assistant = true
 
 [w1]
 # Seconds between two readings.
@@ -17,6 +17,16 @@ host = "localhost"
 client_id = "heinzel-ds18b20"
 # username = "heinzel"
 # password = "secret"
+
+# Home Assistant (device discovery). Every key is optional; these are the
+# defaults.
+[home_assistant]
+# enabled = true
+# discovery_prefix = "homeassistant"
+# status_topic = "homeassistant/status"
+# Replaces the device ID at the start of the generated entity IDs, e.g. to
+# keep those of an earlier integration. Default: none.
+# entity_id_prefix = "old"
 
 # One table per sensor: the serial number from /sys/bus/w1/devices/28-<serial>
 # and a name. The entity ID (topic `<id>/state/<entity ID>`) is the serial number

@@ -87,13 +87,14 @@ pub(crate) fn unique_id(device: &Node, entity: &dyn AnyEntity) -> String {
 }
 
 /// The default entity ID of an entity: the override, or the platform and the
-/// full device ID and the entity ID, joined with `_`, which satisfies Home
-/// Assistant's rules for object IDs.
+/// full device ID (with the root's ID replaced by the entity ID prefix) and
+/// the entity ID, joined with `_`, which satisfies Home Assistant's rules
+/// for object IDs.
 pub(crate) fn default_entity_id(device: &Node, entity: &dyn AnyEntity) -> String {
     let spec = entity.spec();
     spec.default_entity_id
         .clone()
-        .unwrap_or_else(|| format!("{}.{}_{}", spec.platform(), device.id, entity.id()))
+        .unwrap_or_else(|| format!("{}.{}_{}", spec.platform(), device.entity_ids, entity.id()))
 }
 
 /// Fields every component has.

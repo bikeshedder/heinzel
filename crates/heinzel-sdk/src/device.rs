@@ -132,6 +132,9 @@ pub(crate) struct Node {
     pub parent: Option<Id>,
     /// The full key of the parent.
     pub parent_key: Option<Id>,
+    /// What the generated default entity IDs of its entities start with:
+    /// the full ID, with the root's ID replaced by the entity ID prefix.
+    pub entity_ids: Id,
     pub info: Info,
     pub topics: Topics,
     pub entities: Vec<Arc<dyn AnyEntity>>,
@@ -397,7 +400,16 @@ impl<D: Device> DeviceBuilder<D> {
         let (definition, device) = self.into_parts();
         let mut nodes = Vec::new();
         let mut routes = HashMap::new();
-        flatten(definition, None, None, &mut nodes, &mut routes)?;
+        let entity_id_prefix = hass
+            .as_ref()
+            .and_then(|hass| hass.entity_id_prefix.as_ref());
+        flatten(
+            definition,
+            Place::Root { entity_id_prefix },
+            None,
+            &mut nodes,
+            &mut routes,
+        )?;
         warn_collisions(std::iter::empty(), entities_of(&nodes));
 
         let root = nodes[0].id.clone();
@@ -523,14 +535,28 @@ impl<D: Device> fmt::Debug for DeviceBuilder<D> {
     }
 }
 
+/// Where [`flatten`] puts a device.
+enum Place<'a> {
+    /// At the root. The generated default entity IDs start with its ID,
+    /// unless `entity_id_prefix` replaces it.
+    Root { entity_id_prefix: Option<&'a Id> },
+    /// Below the device with this full ID, full key, start of entity IDs
+    /// ([`Node::entity_ids`]) and topics.
+    Child {
+        id: &'a Id,
+        key: &'a Id,
+        entity_ids: &'a Id,
+        topics: &'a Topics,
+    },
+}
+
 /// Checks the IDs and the entities of `definition` and its descendants and
 /// appends them to `nodes`, their routes to `routes` by command topic.
-/// `parent` is the full ID, the full key and the topics of the parent; `running` the
-/// devices of the running tree for a child added at runtime. Returns the
-/// full ID.
+/// `running` holds the devices of the running tree for a child added at
+/// runtime. Returns the full ID.
 fn flatten<C>(
     definition: Definition<C>,
-    parent: Option<(&Id, &Id, &Topics)>,
+    place: Place<'_>,
     running: Option<&[Node]>,
     nodes: &mut Vec<Node>,
     routes: &mut HashMap<String, Route<C>>,
@@ -540,13 +566,28 @@ fn flatten<C>(
         Some(key) => Id::new(key)?,
         None => own.clone(),
     };
-    let (id, key, topics) = match parent {
-        None => (own.clone(), own_key, Topics::root(&own)),
-        Some((parent, parent_key, topics)) => (
-            Id::new(format!("{parent}_{own}"))?,
-            Id::new(format!("{parent_key}_{own_key}"))?,
+    let (id, key, entity_ids, topics) = match place {
+        Place::Root { entity_id_prefix } => (
+            own.clone(),
+            own_key,
+            entity_id_prefix.unwrap_or(&own).clone(),
+            Topics::root(&own),
+        ),
+        Place::Child {
+            id,
+            key,
+            entity_ids,
+            topics,
+        } => (
+            Id::new(format!("{id}_{own}"))?,
+            Id::new(format!("{key}_{own_key}"))?,
+            Id::new(format!("{entity_ids}_{own}"))?,
             topics.child(&own),
         ),
+    };
+    let parent = match place {
+        Place::Root { .. } => None,
+        Place::Child { id, key, .. } => Some((id.clone(), key.clone())),
     };
     let mut others = running.unwrap_or_default().iter().chain(nodes.iter());
     // Also two devices in different places (`hc1_valve` and child `valve` of
@@ -573,15 +614,22 @@ fn flatten<C>(
         id: id.clone(),
         own,
         key: key.clone(),
-        parent: parent.map(|(parent, ..)| parent.clone()),
-        parent_key: parent.map(|(_, parent_key, _)| parent_key.clone()),
+        parent_key: parent.as_ref().map(|(_, key)| key.clone()),
+        parent: parent.map(|(id, _)| id),
+        entity_ids: entity_ids.clone(),
         info: definition.info,
         topics: topics.clone(),
         entities: definition.set.entities,
         removed: BTreeMap::new(),
     });
     for child in definition.children {
-        flatten(child, Some((&id, &key, &topics)), running, nodes, routes)?;
+        let place = Place::Child {
+            id: &id,
+            key: &key,
+            entity_ids: &entity_ids,
+            topics: &topics,
+        };
+        flatten(child, place, running, nodes, routes)?;
     }
     Ok(id)
 }
@@ -862,7 +910,12 @@ impl<C: Send + 'static> Shared<C> {
         let mut routes = HashMap::new();
         flatten(
             definition,
-            Some((&parent.id, &parent.key, &parent.topics)),
+            Place::Child {
+                id: &parent.id,
+                key: &parent.key,
+                entity_ids: &parent.entity_ids,
+                topics: &parent.topics,
+            },
             Some(&tree.nodes),
             &mut nodes,
             &mut routes,
